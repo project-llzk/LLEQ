@@ -5,10 +5,12 @@
 
 #include "Verification/Utils.h"
 
+#include <llvm/ADT/StringRef.h>
 #include <llzk/Analysis/LightweightSignalEquivalenceAnalysis.h>
 #include <llzk/Dialect/Function/IR/Ops.h>
 #include <llzk/Transforms/LLZKComputeConstrainToProductPass.h>
 #include <llzk/Transforms/LLZKTransformationPasses.h>
+#include <llzk/Util/SymbolHelper.h>
 #include <mlir/Pass/PassManager.h>
 
 using namespace mlir;
@@ -47,4 +49,12 @@ void ensureProductFunc(ModuleOp module, component::StructDefOp structDef) {
   pm.addPass(llzk::createFuseProductControlFlowPass());
   ensure(succeeded(pm.run(module)), "failed to align loops");
 }
+
+std::string getFQN(llzk::component::StructDefOp structDef) {
+  std::string name;
+  llvm::raw_string_ostream os{name};
+  os << llzk::getFullyQualifiedName(structDef);
+  return name;
+}
+
 } // namespace lleq::util
