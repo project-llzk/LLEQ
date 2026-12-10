@@ -54,7 +54,7 @@ namespace lleq {
 
 // Materialize a sort: `struct.def @B` => `(decl-sort B)`
 void TermBuilder::registerSubcomponentSort(component::StructDefOp subcmpDef) {
-  auto name = subcmpDef.getSymName().str();
+  auto name = util::getFQN(subcmpDef);
   auto sort = mgr.mkUninterpretedSort(name);
   subcmpSorts.insert({normalize(subcmpDef.getType()), sort});
 }
@@ -62,11 +62,10 @@ void TermBuilder::registerSubcomponentSort(component::StructDefOp subcmpDef) {
 void TermBuilder::registerSubcomponentFuncs(component::StructDefOp subcmpDef) {
   util::ensureProductFunc(subcmpDef->getParentOfType<ModuleOp>(), subcmpDef);
   auto subcmpType = normalize(subcmpDef.getType());
-  auto name = subcmpDef.getSymName().str();
+  auto name = util::getFQN(subcmpDef);
   auto it = subcmpSorts.find(subcmpType);
   ensure(it != subcmpSorts.end(),
-         "Cannot register funcs for unregistered subcomponent: " +
-             subcmpDef.getSymName());
+         "Cannot register funcs for unregistered subcomponent: " + name);
   auto sort = it->second;
 
   // `@B::@product(...) -> <@B>` => `(decl-fun create-B (...) B)`
