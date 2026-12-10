@@ -358,9 +358,10 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
             return arrayRead(read.getArrRef(), indices);
           })
           .Case<FeltConstantOp>([this](FeltConstantOp constOp) {
-            SmallString<64> str;
-            constOp.getValue().getValue().toStringSigned(str);
-            return mgr.mkInteger(std::string{str});
+            std::string str;
+            llvm::raw_string_ostream os{str};
+            constOp.getValue().getRawValue().print(os);
+            return mgr.mkInteger(str);
           })
           .Case<arith::ConstantIntOp, arith::ConstantIndexOp>(
               [this](auto constOp) {
