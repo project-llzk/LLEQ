@@ -91,8 +91,8 @@ ScalarSymbolAnalysis::visitOperation(mlir::Operation *op,
           .Case<llzk::felt::FeltConstantOp>(
               [this](
                   llzk::felt::FeltConstantOp op) -> llvm::SmallVector<Symbol> {
-                auto value = op.getValue().getValue();
-                return {pool.get().constant(llzk::toDynamicAPInt(value))};
+                auto value = op.getValue().getRawValue();
+                return {pool.get().constant(value)};
               })
           .Case<llzk::felt::FeltBinaryOpInterface>(
               [this, operands](llzk::felt::FeltBinaryOpInterface binop)

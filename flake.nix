@@ -14,8 +14,7 @@
     };
 
     llzk = {
-      # Use the LLVM 23.1.3 upgrade before later product-alignment changes.
-      url = "github:project-llzk/llzk-lib/afe52beab038408e3c72d9de48267b370969b928";
+      url = "github:project-llzk/llzk-lib?ref=main";
       inputs = {
         nixpkgs.follows = "llzk-pkgs/nixpkgs";
         flake-utils.follows = "llzk-pkgs/flake-utils";
