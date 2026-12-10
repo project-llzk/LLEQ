@@ -17,6 +17,7 @@
 #include <llzk/Dialect/Verif/IR/Ops.h>
 #include <llzk/Util/ErrorHelper.h>
 #include <llzk/Util/Field.h>
+#include <llzk/Util/SymbolHelper.h>
 #include <llzk/Util/TypeHelper.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/IR/SymbolTable.h>
@@ -50,11 +51,12 @@ class WeakestPreconditionAnalysis {
   mlir::DenseMap<mlir::Value, cvc5::Term> valueExpressions;
 
   void initSubcomponents() {
-    auto module = structDef->getParentOfType<mlir::ModuleOp>();
-    module->walk([this](llzk::component::StructDefOp subcmpDef) {
+    auto module = llzk::getRootModule(structDef);
+    llzk::ensure(llvm::succeeded(module), "failed to resolve root module");
+    (*module)->walk([this](llzk::component::StructDefOp subcmpDef) {
       builder.registerSubcomponentSort(subcmpDef);
     });
-    module->walk([this](llzk::component::StructDefOp subcmpDef) {
+    (*module)->walk([this](llzk::component::StructDefOp subcmpDef) {
       builder.registerSubcomponentFuncs(subcmpDef);
     });
   }
