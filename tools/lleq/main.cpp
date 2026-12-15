@@ -5,6 +5,7 @@
 
 #include "Analysis/SymbolicStore.h"
 #include "Verification/FixpointVerifier.h"
+#include "Verification/SolverUtils.h"
 #include "Verification/StructContracts.h"
 #include "Verification/SymbolicVerifier.h"
 #include "Verification/WeakestPrecondition.h"
@@ -127,6 +128,7 @@ int main(int argc, char **argv) {
       "LLEQ has crashed! Please report the bug to contact@veridise.com\n");
 
   llvm::cl::ParseCommandLineOptions(argc, argv, "LLZK Equivalence Verifier\n");
+  setSolverTimeoutMs(cli::solverTimeoutMs());
 
   mlir::DialectRegistry registry;
   llzk::registerDialects(registry);

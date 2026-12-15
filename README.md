@@ -90,6 +90,7 @@ Common options:
 - `--field <field-name>`: selects the prime field when it cannot be inferred
 - `--flatten`: run LLZK flattening and array-to-scalar lowering before analysis
 - `--enable-store`: available for `verify` and `dump-smt`; adds extra symbolic-store facts
+- `--solver-timeout <ms>`: per-query timeout for the z3/cvc5 solvers (default 10000; `0` disables it). Queries that time out are treated as unknown
 
 ### Verify Output
 

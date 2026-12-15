@@ -39,6 +39,22 @@ struct SolverRunResult {
   std::string solverName;
 };
 
+enum class SolverBackend { Z3, CVC5 };
+
+/// Default per-query solver timeout, in milliseconds
+inline constexpr unsigned kDefaultSolverTimeoutMs = 10000;
+
+/// Set the per-query solver timeout in milliseconds. 0 means no timeout.
+/// Applies to every solver process spawned afterwards.
+void setSolverTimeoutMs(unsigned timeoutMs);
+
+/// The per-query solver timeout in milliseconds (0 means no timeout)
+unsigned getSolverTimeoutMs();
+
+/// Command-line arguments that impose the configured per-query timeout on the
+/// given solver backend. Empty if the timeout is disabled.
+llvm::SmallVector<std::string> solverTimeoutArgs(SolverBackend backend);
+
 /// Build an SMTLIB2-style query based on the given SMT term, together with
 /// appropriate declarations. Assumes that `query` is be a term constructed via
 /// the provided TermBuilder `builder`
