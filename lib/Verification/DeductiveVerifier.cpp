@@ -94,9 +94,10 @@ std::string resolveSolverPath() {
 FailureOr<MemberEquivalenceResult> _invoke_solver(StringRef query,
                                                   StringRef var) {
   auto solverPath = resolveSolverPath();
-  // Set a one second timeout for each check-sat query for now
-  SmallVector<StringRef> args{solverPath, "--produce-models", "--tlimit-per",
-                              "1000"};
+  // Each check-sat query is bounded by the configured --solver-timeout
+  auto timeoutArgs = solverTimeoutArgs(SolverBackend::CVC5);
+  SmallVector<StringRef> args{solverPath, "--produce-models"};
+  args.append(timeoutArgs.begin(), timeoutArgs.end());
   auto output = invokeSolverOnQuery(solverPath, args, query,
                                     /*passQueryFileAsArg=*/false);
   if (failed(output)) {

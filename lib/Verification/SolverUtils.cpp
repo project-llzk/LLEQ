@@ -5,6 +5,7 @@
 
 #include "Verification/SolverUtils.h"
 
+#include <chrono>
 #include <errno.h>
 #include <fcntl.h>
 #include <fstream>
@@ -14,6 +15,7 @@
 #include <unistd.h>
 
 #include <llvm/ADT/SmallVector.h>
+#include <llvm/ADT/Twine.h>
 #include <llvm/Support/ErrorHandling.h>
 #include <llvm/Support/FileSystem.h>
 #include <llvm/Support/LogicalResult.h>
@@ -32,6 +34,17 @@ using namespace llzk;
 
 namespace lleq {
 namespace {
+
+//===----------------------------------------------------------------------===//
+// Solver timeout configuration
+//===----------------------------------------------------------------------===//
+
+unsigned solverTimeoutMs = kDefaultSolverTimeoutMs;
+
+/// How long past the configured timeout a solver may keep running before LLEQ
+/// kills it. Solvers enforce the timeout themselves; this is only a backstop
+/// for solvers that overshoot (e.g. while parsing or preprocessing).
+constexpr unsigned kSolverTimeoutGraceMs = 1000;
 
 std::optional<std::string> resolveSolverPath(llvm::StringRef envVar,
                                              llvm::StringRef defaultName) {
@@ -147,7 +160,8 @@ SolverResultKind classifySolverOutput(llvm::StringRef output) {
   if (output.consume_front("sat")) {
     return SolverResultKind::Sat;
   }
-  if (output.consume_front("unknown")) {
+  // Solvers report an expired time limit as either "unknown" or "timeout"
+  if (output.consume_front("unknown") || output.consume_front("timeout")) {
     return SolverResultKind::Unknown;
   }
   return SolverResultKind::ParseFailure;
@@ -300,30 +314,47 @@ std::string buildSMTQuery(cvc5::Term query, TermBuilder &builder,
   return queryStr;
 }
 
+void setSolverTimeoutMs(unsigned timeoutMs) { solverTimeoutMs = timeoutMs; }
+
+unsigned getSolverTimeoutMs() { return solverTimeoutMs; }
+
+llvm::SmallVector<std::string> solverTimeoutArgs(SolverBackend backend) {
+  unsigned timeoutMs = getSolverTimeoutMs();
+  if (timeoutMs == 0) {
+    return {};
+  }
+  switch (backend) {
+  case SolverBackend::Z3:
+    // Soft timeout in milliseconds; z3 answers "unknown" when it expires
+    return {("-t:" + llvm::Twine(timeoutMs)).str()};
+  case SolverBackend::CVC5:
+    // Per-check-sat limit in milliseconds; cvc5 answers "unknown"
+    return {("--tlimit-per=" + llvm::Twine(timeoutMs)).str()};
+  }
+  llvm_unreachable("unknown solver backend");
+}
+
 llvm::FailureOr<std::string>
 invokeSolverOnQuery(llvm::StringRef solverPath,
                     llvm::ArrayRef<llvm::StringRef> args, llvm::StringRef query,
                     bool passQueryFileAsArg) {
-  auto files = createSolverTempFiles(query);
-
-  llvm::SmallVector<llvm::StringRef> commandArgs(args.begin(), args.end());
-  if (passQueryFileAsArg) {
-    commandArgs.push_back(files.stdinPath.str());
+  // Run through the same machinery as the portfolio so that the solver is
+  // subject to the timeout backstop
+  SolverInvocationSpec spec{
+      .name = solverPath.str(),
+      .path = solverPath.str(),
+      .args = llvm::SmallVector<std::string>(args.begin(), args.end()),
+      .passQueryFileAsArg = passQueryFileAsArg,
+  };
+  auto result = invokeSolverPortfolio({spec}, query);
+  if (failed(result)) {
+    return failure();
   }
-
-  std::string error;
-  auto code = llvm::sys::ExecuteAndWait(
-      solverPath, commandArgs,
-      /*Env=*/std::nullopt,
-      /*Redirects=*/
-      {passQueryFileAsArg ? "" : std::string{files.stdinPath},
-       std::string{files.stdoutPath}, ""},
-      0, 0, &error);
-  if (code) {
-    llvm::report_fatal_error(error.c_str());
+  if (result->kind == SolverResultKind::ExecutionFailure) {
+    llvm::report_fatal_error(llvm::Twine("solver '") + solverPath +
+                             "' failed: " + result->stdoutText);
   }
-
-  return readSolverOutput(files.stdoutPath);
+  return std::move(result->stdoutText);
 }
 
 llvm::FailureOr<SolverRunResult>
@@ -335,6 +366,13 @@ invokeSolverPortfolio(llvm::ArrayRef<SolverInvocationSpec> solvers,
   jobs.reserve(solvers.size());
   for (auto &solver : solvers) {
     jobs.push_back(spawnSolverJob(solver, query));
+  }
+
+  // Backstop for solvers that overrun their own time limit
+  std::optional<std::chrono::steady_clock::time_point> deadline;
+  if (unsigned timeoutMs = getSolverTimeoutMs()) {
+    deadline = std::chrono::steady_clock::now() +
+               std::chrono::milliseconds(timeoutMs + kSolverTimeoutGraceMs);
   }
 
   std::optional<SolverRunResult> lastNonConclusive;
@@ -389,6 +427,11 @@ invokeSolverPortfolio(llvm::ArrayRef<SolverInvocationSpec> solvers,
       return llvm::failure();
     }
 
+    if (deadline && std::chrono::steady_clock::now() >= *deadline) {
+      cleanup();
+      return SolverRunResult{SolverResultKind::Unknown, "unknown\n", "timeout"};
+    }
+
     ::usleep(1000);
   }
 }
@@ -396,18 +439,22 @@ invokeSolverPortfolio(llvm::ArrayRef<SolverInvocationSpec> solvers,
 llvm::SmallVector<SolverInvocationSpec> getWeakestPreconditionPortfolio() {
   llvm::SmallVector<SolverInvocationSpec> solvers;
   if (auto z3 = resolveSolverPath("LLEQ_Z3", "z3")) {
+    llvm::SmallVector<std::string> args{*z3, "-smt2"};
+    args.append(solverTimeoutArgs(SolverBackend::Z3));
     solvers.push_back(SolverInvocationSpec{
         .name = "z3",
         .path = *z3,
-        .args = llvm::SmallVector<std::string>{*z3, "-smt2"},
+        .args = std::move(args),
         .passQueryFileAsArg = true,
     });
   }
   if (auto cvc5 = resolveSolverPath("LLEQ_CVC5", "cvc5")) {
+    llvm::SmallVector<std::string> args{*cvc5};
+    args.append(solverTimeoutArgs(SolverBackend::CVC5));
     solvers.push_back(SolverInvocationSpec{
         .name = "cvc5",
         .path = *cvc5,
-        .args = llvm::SmallVector<std::string>{*cvc5},
+        .args = std::move(args),
         .passQueryFileAsArg = false,
     });
   }
@@ -420,7 +467,9 @@ llvm::SmallVector<SolverInvocationSpec> getWeakestPreconditionPortfolio() {
 
 bool checkUnsatWithZ3(llvm::StringRef query) {
   auto solverPath = requireSolverPath("LLEQ_Z3", "z3");
+  auto timeoutArgs = solverTimeoutArgs(SolverBackend::Z3);
   llvm::SmallVector<llvm::StringRef> args{solverPath, "-smt2"};
+  args.append(timeoutArgs.begin(), timeoutArgs.end());
   auto output = invokeSolverOnQuery(solverPath, args, query,
                                     /*passQueryFileAsArg=*/true);
   if (failed(output)) {

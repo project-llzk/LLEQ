@@ -1,4 +1,5 @@
 #include "lleq/CliOptions.h"
+#include "Verification/SolverUtils.h"
 #include <llvm/Support/CommandLine.h>
 #include <llvm/Support/ErrorHandling.h>
 
@@ -48,6 +49,13 @@ static llvm::cl::opt<bool>
                        llvm::cl::desc("Enable symbolic store construction"),
                        llvm::cl::sub(dumpSmtCmd));
 
+// --solver-timeout=<ms>
+static llvm::cl::opt<unsigned> solverTimeoutOpt(
+    "solver-timeout",
+    llvm::cl::desc("Per-query solver timeout in milliseconds (0 = no timeout)"),
+    llvm::cl::value_desc("ms"), llvm::cl::init(lleq::kDefaultSolverTimeoutMs),
+    llvm::cl::sub(llvm::cl::SubCommand::getAll()));
+
 static llvm::cl::opt<std::string>
     inputFileOpt(llvm::cl::Positional, llvm::cl::desc("[.llzk file]"),
                  llvm::cl::sub(llvm::cl::SubCommand::getAll()));
@@ -71,6 +79,7 @@ bool enableStore() {
   return verifyCmd ? verifyEnableStoreOpt : dumpEnableStoreOpt;
 }
 bool flattenStruct() { return flattenOpt; }
+unsigned solverTimeoutMs() { return solverTimeoutOpt; }
 std::string &inputFile() { return inputFileOpt; }
 
 } // namespace lleq::cli

@@ -27,6 +27,9 @@ enum class SubCmd { Verify, DumpSmt, DumpStore, WeakestPrecondition };
 // verification
 [[nodiscard]] bool flattenStruct();
 
+// Per-query solver timeout in milliseconds (0 means no timeout)
+[[nodiscard]] unsigned solverTimeoutMs();
+
 // The input file
 [[nodiscard]] std::string &inputFile();
 

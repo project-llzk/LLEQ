@@ -1,0 +1,10 @@
+added:
+  - Add a `--solver-timeout=<ms>` option that bounds every solver query (z3 and
+    cvc5) in all subcommands. It defaults to 10000 ms; `--solver-timeout=0`
+    disables the timeout. Queries that run out of time are reported as unknown.
+changed:
+  - "`verify` now uses `--solver-timeout` (default 10000 ms) instead of a
+    hardcoded 1000 ms cvc5 limit per query."
+fixed:
+  - The `wp` solver portfolio no longer waits indefinitely on a query that
+    neither z3 nor cvc5 can answer.
