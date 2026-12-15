@@ -1,0 +1,54 @@
+// WP must register subcomponents across sibling modules and use fully qualified SMT names.
+// RUN: lleq wp --field bn128 --struct A %s | FileCheck %s
+// CHECK-DAG: (declare-sort |@Child::@B| 0)
+// CHECK-DAG: (declare-sort |@Parent::@A| 0)
+// CHECK-DAG: (declare-fun |read-@Parent::@A-b| (|@Parent::@A|) |@Child::@B|)
+// CHECK: (check-sat)
+module attributes {llzk.lang} {
+  module @Child {
+  struct.def @B {
+    struct.member @val : !felt.type {llzk.pub, signal}
+    function.def @compute(%x: !felt.type) -> !struct.type<@Child::@B> {
+      %self = struct.new : <@Child::@B>
+      %c1 = felt.const 1
+      %val = felt.add %x, %c1
+      struct.writem %self[@val] = %val: <@Child::@B>, !felt.type
+      function.return %self : !struct.type<@Child::@B>
+    }
+    function.def @constrain(%self : !struct.type<@Child::@B>, %x: !felt.type) {
+      %c1 = felt.const 1
+      %val = felt.add %x, %c1
+      %self_val = struct.readm %self[@val] : <@Child::@B>, !felt.type
+      constrain.eq %val, %self_val : !felt.type
+      function.return
+    }
+  }
+
+  }
+  module @Parent {
+  struct.def @A {
+    struct.member @b : !struct.type<@Child::@B>
+    struct.member @inc : !felt.type
+
+    function.def @compute(%foo: !felt.type) -> !struct.type<@Parent::@A> {
+     %self = struct.new : <@Parent::@A>
+     %b = function.call @Child::@B::@compute(%foo) : (!felt.type) -> !struct.type<@Child::@B>
+     struct.writem %self[@b] = %b : <@Parent::@A>, !struct.type<@Child::@B> {product_source = "compute"}
+
+     %b_val = struct.readm %b[@val] : <@Child::@B>, !felt.type
+     struct.writem %self[@inc] = %b_val : <@Parent::@A>, !felt.type
+     function.return %self : !struct.type<@Parent::@A>
+    }
+
+    function.def @constrain(%self: !struct.type<@Parent::@A>, %foo: !felt.type) {
+     %b = struct.readm %self[@b] : <@Parent::@A>, !struct.type<@Child::@B>
+     function.call @Child::@B::@constrain(%b, %foo) : (!struct.type<@Child::@B>, !felt.type) -> ()
+
+     %b_val = struct.readm %b[@val] : <@Child::@B>, !felt.type
+     %val = struct.readm %self[@inc] : <@Parent::@A>, !felt.type
+     constrain.eq %b_val, %val : !felt.type
+     function.return
+    }
+  }
+  }
+}
