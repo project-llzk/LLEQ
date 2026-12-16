@@ -22,8 +22,8 @@ module attributes {llzk.lang = "ACIR"} {
 }
 
 // ENCODING: ; Verification condition
-// ENCODING-NOT: (read-Circuit0-w2
+// ENCODING-NOT: (read-struct-@Circuit0-w2
 // ENCODING: (+ (+ (- product_0) (- product_1)) w2_c)
-// ENCODING-NOT: (read-Circuit0-w2
+// ENCODING-NOT: (read-struct-@Circuit0-w2
 // ENCODING: (check-sat)
 // RESULT: {{^unsat$}}
