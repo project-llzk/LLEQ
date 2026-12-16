@@ -5,7 +5,6 @@
 // RUN: lleq wp --field bn128 --struct A %s > %t.smt2
 // RUN: "$LLEQ_Z3" %t.smt2 > %t.smt2.out || true
 // RUN: FileCheck --input-file=%t.smt2.out %s
-// CHECK: {{^}}unsat
 
 module attributes {llzk.lang} {
   struct.def @A {
@@ -38,3 +37,4 @@ module attributes {llzk.lang} {
     }
   }
 }
+// CHECK: {{^}}unsat
