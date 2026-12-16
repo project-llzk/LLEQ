@@ -294,7 +294,7 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
     using llzk::operator<<;
     auto one = llzk::toDynamicAPInt(1);
     if (auto constOp = val.getDefiningOp<felt::FeltConstantOp>()) {
-      return one << constOp.getValue().getReducedValueOrRaw();
+      return one << constOp.getValue().getRawValue();
     }
     if (auto constOp = val.getDefiningOp<arith::ConstantIndexOp>()) {
       return one << constOp.value();
