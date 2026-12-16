@@ -32,6 +32,9 @@ public:
   /// witness/constraint pair
   bool areEquivalent(llvm::StringRef memberName);
 
+  /// Print the symbolic store
+  void dump(llvm::raw_ostream &os) const { store.dump(os); }
+
   /// Generate symbolic equivalence assertions for the deductive verifier. Note
   /// that this generates assertions for *all members* (not just signals), since
   /// equivalence of some intermediate member might end up being a useful

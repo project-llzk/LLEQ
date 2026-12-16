@@ -26,8 +26,7 @@ namespace llvm {
 // needed.
 template <> struct DenseMapInfo<lleq::StoreIndex> {
   static unsigned getHashValue(const lleq::StoreIndex &index) {
-    return llvm::hash_combine(
-        index.size(), llvm::hash_combine_range(index.begin(), index.end()));
+    return llvm::hash_combine(index.size(), lleq::hashSymbols(index));
   }
 
   static bool isEqual(const lleq::StoreIndex &lhs,

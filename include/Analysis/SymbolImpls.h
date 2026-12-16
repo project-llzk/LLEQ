@@ -114,9 +114,7 @@ struct Index : public impl::SymbolEq<Index> {
     return os;
   }
   unsigned hash_value() const override {
-    return llvm::hash_combine(
-        "indices", signal,
-        llvm::hash_combine_range(indices.begin(), indices.end()));
+    return llvm::hash_combine("indices", signal, hashSymbols(indices));
   }
   bool operator==(const Index &other) const {
     return signal == other.signal && indices.size() == other.indices.size() &&
@@ -148,8 +146,7 @@ struct OpCall : public impl::SymbolEq<OpCall> {
   }
 
   unsigned hash_value() const override {
-    return llvm::hash_combine(
-        opName, llvm::hash_combine_range(arguments.begin(), arguments.end()));
+    return llvm::hash_combine(opName, hashSymbols(arguments));
   }
   bool operator==(const OpCall &other) const {
     return opName == other.opName &&

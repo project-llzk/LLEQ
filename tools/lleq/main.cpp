@@ -87,11 +87,20 @@ FailureOr<llzk::FieldRef> resolveSelectedField(ModuleOp mod,
 
 static inline void dumpStore(llzk::component::StructDefOp structDef) {
   llvm::outs() << "-- " << structDef.getSymName() << " --\n";
-  SymbolicStore store;
-  if (mlir::failed(store.buildStore(structDef))) {
+  SymbolicVerifier verifier{structDef};
+  if (mlir::failed(verifier.buildStore())) {
     llvm::report_fatal_error("symbolic store construction failed");
   }
-  store.dump(llvm::outs());
+  verifier.dump(llvm::outs());
+
+  // Report which witness/constraint member pairs the store proves equivalent
+  for (auto memberDef : structDef.getMemberDefs()) {
+    auto name = memberDef.getSymName();
+    llvm::outs() << name << ": "
+                 << (verifier.areEquivalent(name) ? "equivalent"
+                                                  : "not equivalent")
+                 << '\n';
+  }
 }
 
 static inline void printDiag(mlir::Diagnostic &d) {
