@@ -53,6 +53,7 @@ if config.cvc5_executable:
     llvm_config.with_environment('LLEQ_CVC5', config.cvc5_executable)
 if config.z3_executable:
     llvm_config.with_environment('LLEQ_Z3', config.z3_executable)
+    config.available_features.add('z3')
 
 tool_dirs = [config.lleq_tools_dir, config.llvm_tools_dir]
 tools = [
