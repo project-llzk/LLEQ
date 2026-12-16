@@ -54,7 +54,8 @@ void ensureProductFunc(ModuleOp module, component::StructDefOp structDef) {
 std::string getFQN(llzk::component::StructDefOp structDef) {
   std::string name;
   llvm::raw_string_ostream os{name};
-  os << llzk::getFullyQualifiedName(structDef);
+  // "struct-" prefix so that the emitted SMTLIB is syntactically correct
+  os << "struct-" << llzk::getFullyQualifiedName(structDef);
   return name;
 }
 
