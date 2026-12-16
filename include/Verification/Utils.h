@@ -5,11 +5,8 @@
 
 #pragma once
 
-#include <llvm/ADT/StringRef.h>
 #include <llvm/Support/LogicalResult.h>
 #include <llzk/Dialect/Struct/IR/Ops.h>
-#include <llzk/Util/SymbolHelper.h>
-#include <mlir/Transforms/LocationSnapshot.h>
 #include <stdexcept>
 
 namespace lleq::util {
