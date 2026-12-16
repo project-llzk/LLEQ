@@ -1,4 +1,3 @@
-// REQUIRES: z3
 // An outer loop whose body runs an inner loop, then writes @out[i] and
 // constrains it. Compute writes x, but constrain requires out[i] == x + 1. The
 // inner loop cannot prove the outer loop's goal for @out and leaves it to the

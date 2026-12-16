@@ -1,4 +1,3 @@
-// REQUIRES: z3
 // Two correct loops in sequence, each filling a member and constraining it. The
 // second leaves the requirement on @a to the code before it, and the first
 // loop proves it: equivalent (unsat).
