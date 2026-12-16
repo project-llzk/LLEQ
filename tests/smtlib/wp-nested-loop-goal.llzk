@@ -1,0 +1,37 @@
+// REQUIRES: z3
+// An outer loop whose body runs an inner loop, then writes @out[i] and
+// constrains it. Compute writes x, but constrain requires out[i] == x + 1. The
+// inner loop cannot prove the outer loop's goal for @out and leaves it to the
+// code before it. It must pass it on, not drop it: not equivalent (sat).
+// RUN: lleq wp --field bn128 --struct A %s > %t.smt2
+// RUN: "$LLEQ_Z3" %t.smt2 > %t.smt2.out || true
+// RUN: FileCheck --input-file=%t.smt2.out %s
+// CHECK: {{^}}sat
+
+module attributes {llzk.lang} {
+  struct.def @A {
+    struct.member @out : !array.type<2 x !felt.type> {llzk.pub}
+    function.def @product(%x: !felt.type) -> !struct.type<@A> attributes {function.allow_constraint, function.allow_witness} {
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c2 = arith.constant 2 : index
+      %one = felt.const 1
+      %x1 = felt.add %x, %one : !felt.type, !felt.type
+      %self = struct.new : !struct.type<@A>
+      %out = array.new : !array.type<2 x !felt.type>
+      %outc = struct.readm %self[@out] : !struct.type<@A>, !array.type<2 x !felt.type>
+      scf.for %i = %c0 to %c2 step %c1 {
+        %t = array.new : !array.type<2 x !felt.type>
+        scf.for %j = %c0 to %c2 step %c1 {
+          array.write %t[%j] = %x : !array.type<2 x !felt.type>, !felt.type
+        }
+        %v = array.read %t[%c0] : !array.type<2 x !felt.type>, !felt.type
+        array.write %out[%i] = %v : !array.type<2 x !felt.type>, !felt.type
+        %w = array.read %outc[%i] : !array.type<2 x !felt.type>, !felt.type
+        constrain.eq %w, %x1 : !felt.type, !felt.type
+      }
+      struct.writem %self[@out] = %out : !struct.type<@A>, !array.type<2 x !felt.type>
+      function.return %self : !struct.type<@A>
+    }
+  }
+}
