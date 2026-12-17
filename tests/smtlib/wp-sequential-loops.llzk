@@ -1,3 +1,4 @@
+// REQUIRES: z3
 // Two loops in sequence, each filling a member and constraining it. The first
 // makes @a equal. The second writes x into @b but constrains b[i] == x + 1, so
 // its invariant cannot prove @b and it leaves that requirement to the code
