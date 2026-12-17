@@ -1,0 +1,8 @@
+changed:
+  - "`dump-store` now also prints, for each member, whether the symbolic store
+    proves it equivalent across the witness and constraint sides."
+fixed:
+  - Symbolic store indices and expressions are now hashed by structure rather
+    than by pointer, matching how they are compared. Previously, members indexed
+    by expressions computed separately on the witness and constraint sides (e.g.
+    `cast.toindex %n`) were not recognized as equivalent.

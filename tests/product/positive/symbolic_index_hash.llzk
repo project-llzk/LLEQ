@@ -1,0 +1,29 @@
+// RUN: lleq dump-store --struct A %s | FileCheck %s
+
+// Each side builds its own `cast.toindex %n` index. The two are structurally
+// equal, so @m must be proven equivalent even though they are distinct objects.
+
+module attributes {llzk.lang} {
+  struct.def @A {
+    struct.member @m : !array.type<2 x !felt.type<"bn128">> {llzk.pub, signal}
+
+    function.def @compute(%n: !felt.type<"bn128">) -> !struct.type<@A> attributes {function.allow_non_native_field_ops, function.allow_witness} {
+      %self = struct.new : <@A>
+      %arr = array.new : <2 x !felt.type<"bn128">>
+      %i = cast.toindex %n : !felt.type<"bn128">
+      array.write %arr[%i] = %n : <2 x !felt.type<"bn128">>, !felt.type<"bn128">
+      struct.writem %self[@m] = %arr : <@A>, !array.type<2 x !felt.type<"bn128">>
+      function.return %self : !struct.type<@A>
+    }
+
+    function.def @constrain(%self: !struct.type<@A>, %n: !felt.type<"bn128">) attributes {function.allow_constraint, function.allow_non_native_field_ops} {
+      %arr = struct.readm %self[@m] : <@A>, !array.type<2 x !felt.type<"bn128">>
+      %i = cast.toindex %n : !felt.type<"bn128">
+      %x = array.read %arr[%i] : <2 x !felt.type<"bn128">>, !felt.type<"bn128">
+      constrain.eq %x, %n : !felt.type<"bn128">, !felt.type<"bn128">
+      function.return
+    }
+  }
+}
+
+// CHECK: m: equivalent

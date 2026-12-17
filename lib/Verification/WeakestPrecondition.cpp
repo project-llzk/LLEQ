@@ -443,7 +443,7 @@ static inline bool isBool(Value val) {
 
 static inline bool isConstantOne(Value val) {
   if (auto constOp = val.getDefiningOp<felt::FeltConstantOp>()) {
-    return constOp.getValue().getValue().isOne();
+    return constOp.getValue().getReducedValueOrRaw() == 1;
   }
   if (auto castOp = val.getDefiningOp<cast::IntToFeltOp>()) {
     return isConstantOne(castOp.getOperand());

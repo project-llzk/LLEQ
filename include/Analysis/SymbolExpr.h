@@ -7,6 +7,9 @@
 
 #include <cstddef>
 #include <llvm/ADT/APInt.h>
+#include <llvm/ADT/ArrayRef.h>
+#include <llvm/ADT/Hashing.h>
+#include <llvm/ADT/STLExtras.h>
 #include <llvm/Support/Debug.h>
 #include <llvm/Support/raw_ostream.h>
 #include <memory_resource>
@@ -115,3 +118,12 @@ llvm::raw_ostream &operator<<(llvm::raw_ostream &os, lleq::Symbol s);
 namespace llvm {
 inline unsigned hash_value(lleq::Symbol s) { return s->hash_value(); }
 } // namespace llvm
+
+namespace lleq {
+// Hashes a sequence of symbols by their expression trees.
+inline llvm::hash_code hashSymbols(llvm::ArrayRef<Symbol> symbols) {
+  auto hashes =
+      llvm::map_range(symbols, [](Symbol s) { return s->hash_value(); });
+  return llvm::hash_combine_range(hashes.begin(), hashes.end());
+}
+} // namespace lleq

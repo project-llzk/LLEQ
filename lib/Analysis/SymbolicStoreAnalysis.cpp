@@ -193,6 +193,11 @@ mlir::LogicalResult SymbolicStoreAnalysis::visitOperation(
       .Case<MemberReadOp>([this, &before, &result, after](MemberReadOp read) {
         if (llvm::isa<llzk::array::ArrayType>(read.getType())) {
           // Its an array so copy from signalStore to valueStore
+          if (!before.initialized) {
+            // Nothing has been written yet, so there's nothing to copy (and
+            // `before.signalStore` may be null)
+            return;
+          }
           for (auto [ref, sym] : *before.signalStore) {
             if (ref.name.name == read.getMemberName() &&
                 // Make sure we don't accidentally read a value @compute wrote

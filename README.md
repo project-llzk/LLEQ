@@ -79,7 +79,7 @@ lleq <subcommand> --struct <StructName> [options] input.llzk
 
 Available subcommands:
 
-- `dump-store`: print the symbolic store constructed for the selected struct
+- `dump-store`: print the symbolic store constructed for the selected struct, followed by whether each member is proven equivalent across the witness and constraint sides
 - `verify`: prove equivalence of signal members
 - `dump-smt`: print the SMT-LIB query generated for deductive verification
 - `wp`: infer loop invariants and emit weakest-precondition-style verification conditions as SMT-LIB
