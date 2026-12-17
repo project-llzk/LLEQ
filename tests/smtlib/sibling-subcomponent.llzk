@@ -1,9 +1,6 @@
 // WP must register subcomponents across sibling modules and use fully qualified SMT names.
 // RUN: lleq wp --field bn128 --struct A %s | FileCheck %s
-// CHECK-DAG: (declare-sort |struct-@Child::@B| 0)
-// CHECK-DAG: (declare-sort |struct-@Parent::@A| 0)
-// CHECK-DAG: (declare-fun |read-struct-@Parent::@A-b| (|struct-@Parent::@A|) |struct-@Child::@B|)
-// CHECK: (check-sat)
+
 module attributes {llzk.lang} {
   module @Child {
   struct.def @B {
@@ -52,3 +49,8 @@ module attributes {llzk.lang} {
   }
   }
 }
+
+// CHECK-DAG: (declare-sort |struct-@Child::@B| 0)
+// CHECK-DAG: (declare-sort |struct-@Parent::@A| 0)
+// CHECK-DAG: (declare-fun |read-struct-@Parent::@A-b| (|struct-@Parent::@A|) |struct-@Child::@B|)
+// CHECK: (check-sat)
