@@ -1,0 +1,5 @@
+fixed:
+  - "`wp` could prove a non-equivalent struct equivalent when it has more than
+    one loop, in sequence or nested: a requirement a loop could not prove (such
+    as the precondition of a later loop, or an outer loop's goal for an inner
+    loop) was silently dropped instead of being required before the loop."

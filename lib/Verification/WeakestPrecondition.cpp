@@ -74,11 +74,6 @@ Block *nestedLoopBody(scf::ForOp loop, SmallVector<LoopCounterInfo> &loopInfo,
   return loop.getBody();
 }
 
-struct FailingCore {
-  SmallVector<cvc5::Term> terms;
-  SmallVector<Annotation> annotations;
-};
-
 cvc5::Term valueInRange(cvc5::Term value, Range range, cvc5::TermManager &mgr) {
   auto [lb, ub, step] = range;
   auto lBound = mgr.mkTerm(cvc5::Kind::LEQ, {lb, value});
@@ -201,23 +196,30 @@ quantifyPredicate(cvc5::Term predicate, ArrayRef<cvc5::Term> vars,
                    predicate.substitute({vars.begin(), vars.end()}, xs)})});
 }
 
-FailingCore getFailingCore(cvc5::Term invariant,
-                           const ConjunctionTerm &postcondition,
-                           TermBuilder &builder, llzk::Field field) {
-  FailingCore core;
+// Returns the consequents of `postcondition` that `invariant` does not prove,
+// for the code before the loop to prove instead. Each is returned without its
+// antecedents, which only makes it stronger.
+//
+// This is sound because a consequent only mentions members and the counters of
+// enclosing loops, and the loop changes neither: a member's symbol stands for
+// its final value. Local arrays only enter the postcondition through
+// antecedents, and a loop's results cannot be used at all.
+SmallVector<cvc5::Term> getFailingCore(cvc5::Term invariant,
+                                       const ConjunctionTerm &postcondition,
+                                       TermBuilder &builder,
+                                       llzk::Field field) {
+  SmallVector<cvc5::Term> core;
   auto &mgr = builder.manager();
-  for (auto conjunction : postcondition.conjuncts) {
+  for (const auto &conjunction : postcondition.conjuncts) {
     auto antecedent = conjunctAll(conjunction.antecedents, mgr);
-    for (auto [consequent, annotation] :
-         llvm::zip(conjunction.consequents, conjunction.annotations)) {
+    // Every consequent, whether or not it has an annotation: a loop's
+    // precondition has none, and skipping it would drop it unproven.
+    for (auto consequent : conjunction.consequents) {
       auto fails =
           mgr.mkTerm(cvc5::Kind::IMPLIES,
                      {conjunctAll({invariant, antecedent}, mgr), consequent});
       if (!checkUnsatWithPortfolio(buildSMTQuery(fails, builder, field))) {
-        core.terms.push_back(consequent);
-        llzk::ensure(annotation.has_value(),
-                     "cannot produce unannotated failing core");
-        core.annotations.push_back(*annotation);
+        core.push_back(consequent);
       }
     }
   }
@@ -379,8 +381,7 @@ cvc5::Term WeakestPreconditionAnalysis::computeInvariant(
     auto failingCore =
         getFailingCore(conjunctAll({inductiveInvariant, strengthened}, mgr),
                        postcondition, builder, field);
-    for (auto [ann, elem] :
-         llvm::zip(failingCore.annotations, failingCore.terms)) {
+    for (auto elem : failingCore) {
       LLVM_DEBUG(llvm::dbgs()
                  << "Loop invariant was not strong enough to prove: "
                  << elem.toString() << '\n');

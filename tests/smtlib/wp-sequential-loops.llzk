@@ -1,0 +1,41 @@
+// REQUIRES: z3
+// Two loops in sequence, each filling a member and constraining it. The first
+// makes @a equal. The second writes x into @b but constrains b[i] == x + 1, so
+// its invariant cannot prove @b and it leaves that requirement to the code
+// before it. The first loop must pass it on, not drop it: not equivalent (sat).
+// RUN: lleq wp --field bn128 --struct A %s > %t.smt2
+// RUN: "$LLEQ_Z3" %t.smt2 > %t.smt2.out || true
+// RUN: FileCheck --input-file=%t.smt2.out %s
+
+module attributes {llzk.lang} {
+  struct.def @A {
+    struct.member @a : !array.type<2 x !felt.type> {llzk.pub}
+    struct.member @b : !array.type<2 x !felt.type> {llzk.pub}
+    function.def @product(%x: !felt.type) -> !struct.type<@A> attributes {function.allow_constraint, function.allow_witness} {
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c2 = arith.constant 2 : index
+      %one = felt.const 1
+      %x1 = felt.add %x, %one : !felt.type, !felt.type
+      %self = struct.new : !struct.type<@A>
+      %a = array.new : !array.type<2 x !felt.type>
+      %b = array.new : !array.type<2 x !felt.type>
+      %ac = struct.readm %self[@a] : !struct.type<@A>, !array.type<2 x !felt.type>
+      %bc = struct.readm %self[@b] : !struct.type<@A>, !array.type<2 x !felt.type>
+      scf.for %i = %c0 to %c2 step %c1 {
+        array.write %a[%i] = %x : !array.type<2 x !felt.type>, !felt.type
+        %v = array.read %ac[%i] : !array.type<2 x !felt.type>, !felt.type
+        constrain.eq %v, %x : !felt.type, !felt.type
+      }
+      scf.for %i = %c0 to %c2 step %c1 {
+        array.write %b[%i] = %x : !array.type<2 x !felt.type>, !felt.type
+        %v = array.read %bc[%i] : !array.type<2 x !felt.type>, !felt.type
+        constrain.eq %v, %x1 : !felt.type, !felt.type
+      }
+      struct.writem %self[@a] = %a : !struct.type<@A>, !array.type<2 x !felt.type>
+      struct.writem %self[@b] = %b : !struct.type<@A>, !array.type<2 x !felt.type>
+      function.return %self : !struct.type<@A>
+    }
+  }
+}
+// CHECK: {{^}}sat
