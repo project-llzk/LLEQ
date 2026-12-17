@@ -1,0 +1,4 @@
+fixed:
+  - Fixed a segfault in the symbolic store analysis when an array `struct.readm`
+    is reached before anything has been written to the store, e.g. at the start
+    of a nested region.
