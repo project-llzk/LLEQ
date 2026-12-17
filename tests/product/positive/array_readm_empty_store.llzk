@@ -1,0 +1,107 @@
+// RUN: lleq dump-store --struct ForFor %s | FileCheck %s
+// RUN: lleq dump-store --struct ForIf %s | FileCheck %s
+// RUN: lleq dump-store --struct IfIf %s | FileCheck %s
+// RUN: lleq dump-store --struct AfterFor %s | FileCheck %s
+
+// Reading an array member before anything has been written to the store must not
+// crash, whether the read starts a nested region or follows a region op.
+
+module attributes {llzk.lang} {
+  struct.def @Sub {
+    struct.member @out : !array.type<2 x !felt.type> {llzk.pub}
+    function.def @compute() -> !struct.type<@Sub> {
+      %self = struct.new : <@Sub>
+      function.return %self : !struct.type<@Sub>
+    }
+    function.def @constrain(%self: !struct.type<@Sub>) {
+      function.return
+    }
+  }
+
+  struct.def @ForFor {
+    struct.member @o : !felt.type {llzk.pub}
+    function.def @compute(%a: !array.type<2 x !felt.type>, %c: i1) -> !struct.type<@ForFor> {
+      %self = struct.new : <@ForFor>
+      %s = function.call @Sub::@compute() : () -> !struct.type<@Sub>
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c2 = arith.constant 2 : index
+      scf.for %i = %c0 to %c2 step %c1 {
+        scf.for %j = %c0 to %c2 step %c1 {
+          %r = struct.readm %s[@out] : !struct.type<@Sub>, !array.type<2 x !felt.type>
+          %e = array.read %r[%c0] : !array.type<2 x !felt.type>, !felt.type
+        }
+      }
+      function.return %self : !struct.type<@ForFor>
+    }
+    function.def @constrain(%self: !struct.type<@ForFor>, %a: !array.type<2 x !felt.type>, %c: i1) {
+      function.return
+    }
+  }
+
+  struct.def @ForIf {
+    struct.member @o : !felt.type {llzk.pub}
+    function.def @compute(%a: !array.type<2 x !felt.type>, %c: i1) -> !struct.type<@ForIf> {
+      %self = struct.new : <@ForIf>
+      %s = function.call @Sub::@compute() : () -> !struct.type<@Sub>
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c2 = arith.constant 2 : index
+      scf.for %i = %c0 to %c2 step %c1 {
+        scf.if %c {
+          %r = struct.readm %s[@out] : !struct.type<@Sub>, !array.type<2 x !felt.type>
+          %e = array.read %r[%c0] : !array.type<2 x !felt.type>, !felt.type
+        }
+      }
+      function.return %self : !struct.type<@ForIf>
+    }
+    function.def @constrain(%self: !struct.type<@ForIf>, %a: !array.type<2 x !felt.type>, %c: i1) {
+      function.return
+    }
+  }
+
+  struct.def @IfIf {
+    struct.member @o : !felt.type {llzk.pub}
+    function.def @compute(%a: !array.type<2 x !felt.type>, %c: i1, %d: i1) -> !struct.type<@IfIf> {
+      %self = struct.new : <@IfIf>
+      %s = function.call @Sub::@compute() : () -> !struct.type<@Sub>
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c2 = arith.constant 2 : index
+      scf.if %c {
+        scf.if %d {
+          %r = struct.readm %s[@out] : !struct.type<@Sub>, !array.type<2 x !felt.type>
+          %e = array.read %r[%c0] : !array.type<2 x !felt.type>, !felt.type
+        }
+        // Keeps the two ifs from being merged
+        %x = array.read %a[%c0] : !array.type<2 x !felt.type>, !felt.type
+      }
+      function.return %self : !struct.type<@IfIf>
+    }
+    function.def @constrain(%self: !struct.type<@IfIf>, %a: !array.type<2 x !felt.type>, %c: i1, %d: i1) {
+      function.return
+    }
+  }
+
+  struct.def @AfterFor {
+    struct.member @o : !felt.type {llzk.pub}
+    function.def @compute(%a: !array.type<2 x !felt.type>, %c: i1) -> !struct.type<@AfterFor> {
+      %self = struct.new : <@AfterFor>
+      %s = function.call @Sub::@compute() : () -> !struct.type<@Sub>
+      %c0 = arith.constant 0 : index
+      %c1 = arith.constant 1 : index
+      %c2 = arith.constant 2 : index
+      scf.for %i = %c0 to %c2 step %c1 {
+        %x = array.read %a[%i] : !array.type<2 x !felt.type>, !felt.type
+      }
+      %r = struct.readm %s[@out] : !struct.type<@Sub>, !array.type<2 x !felt.type>
+      %e = array.read %r[%c0] : !array.type<2 x !felt.type>, !felt.type
+      function.return %self : !struct.type<@AfterFor>
+    }
+    function.def @constrain(%self: !struct.type<@AfterFor>, %a: !array.type<2 x !felt.type>, %c: i1) {
+      function.return
+    }
+  }
+}
+
+// CHECK: o: equivalent
