@@ -620,7 +620,6 @@ ImplicationTerm WeakestPreconditionAnalysis::getPostcondition() {
   auto members = structDef.getMemberDefs();
 
   SmallVector<cvc5::Term> memberEquivs;
-  SmallVector<std::optional<Annotation>> annotations;
   for (auto memberDef : members) {
     auto witnessSym = builder.getConstant(memberDef, true);
     auto constraintSym = builder.getConstant(memberDef, false);
@@ -631,14 +630,11 @@ ImplicationTerm WeakestPreconditionAnalysis::getPostcondition() {
         slices.push_back(
             {builder.getInteger(0), extent, builder.getInteger(1)});
       }
-      annotations.push_back(Annotation{true, std::move(slices)});
-    } else {
-      annotations.push_back(Annotation{false, std::nullopt});
     }
     memberEquivs.push_back(builder.assertEqual(witnessSym, constraintSym));
   }
 
-  return ImplicationTerm{{}, memberEquivs, annotations};
+  return ImplicationTerm{{}, memberEquivs};
 }
 
 cvc5::Term WeakestPreconditionAnalysis::generateVerificationConditions() {
