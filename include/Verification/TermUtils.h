@@ -222,20 +222,10 @@ struct Range {
   }
 };
 
-struct Annotation {
-  bool isArray;
-  std::optional<llvm::SmallVector<Range>> arraySlice;
-};
-
 /// A term of the shape (A1 /\ ... /\ An) -> (B1 /\ ... /\ Bm)
 struct ImplicationTerm {
   llvm::SmallVector<cvc5::Term> antecedents;
   llvm::SmallVector<cvc5::Term> consequents;
-
-  // Optional annotations on each consequent term. The annotation is present if
-  // the term is expressing equality between two signals, and the
-  // `arraySlice` field carries one bound range per array dimension.
-  llvm::SmallVector<std::optional<Annotation>> annotations;
 
   static ImplicationTerm of(cvc5::Term term) {
     return ImplicationTerm{{}, {term}};
