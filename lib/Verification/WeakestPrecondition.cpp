@@ -4,7 +4,6 @@
  */
 
 #include <llzk/Dialect/Bool/IR/Ops.h>
-#include <mlir/IR/BuiltinTypeInterfaces.h>
 
 #include "Verification/SolverUtils.h"
 #include "Verification/Utils.h"
@@ -33,12 +32,10 @@
 #include <mlir/Dialect/Arith/IR/Arith.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/Dialect/SMT/IR/SMTOps.h>
-#include <mlir/IR/BuiltinAttributes.h>
 #include <mlir/IR/BuiltinOps.h>
 
 #include <mlir/IR/SymbolTable.h>
 #include <mlir/IR/Value.h>
-#include <optional>
 #include <vector>
 
 #define DEBUG_TYPE "weakest-precondition"
@@ -594,24 +591,6 @@ void WeakestPreconditionAnalysis::calculateWP(mlir::scf::IfOp ifOp,
   postcondition = thenBranch;
 }
 
-SmallVector<cvc5::Term> getArrayExtents(array::ArrayType type,
-                                        TermBuilder &builder) {
-  auto sizes = type.getDimensionSizes();
-  auto shape = type.getShape();
-  SmallVector<cvc5::Term> extents;
-  for (int i = 0; i < sizes.size(); i++) {
-    if (type.isDynamicDim(i)) {
-      if (auto symbolRef = dyn_cast<SymbolRefAttr>(sizes[i])) {
-        extents.push_back(
-            builder.getConstant(symbolRef.getLeafReference().strref()));
-      }
-    } else {
-      extents.push_back(builder.getInteger(shape[i]));
-    }
-  }
-  return extents;
-}
-
 ImplicationTerm WeakestPreconditionAnalysis::getPostcondition() {
 
   // The caller already checks for zero members, so no need to do it again
@@ -621,14 +600,6 @@ ImplicationTerm WeakestPreconditionAnalysis::getPostcondition() {
   for (auto memberDef : members) {
     auto witnessSym = builder.getConstant(memberDef, true);
     auto constraintSym = builder.getConstant(memberDef, false);
-    if (auto arrType = dyn_cast<llzk::array::ArrayType>(memberDef.getType())) {
-      SmallVector<Range> slices;
-      auto extents = getArrayExtents(arrType, builder);
-      for (auto extent : extents) {
-        slices.push_back(
-            {builder.getInteger(0), extent, builder.getInteger(1)});
-      }
-    }
     memberEquivs.push_back(builder.assertEqual(witnessSym, constraintSym));
   }
 
