@@ -212,8 +212,6 @@ SmallVector<cvc5::Term> getFailingCore(cvc5::Term invariant,
   auto &mgr = builder.manager();
   for (const auto &conjunction : postcondition.conjuncts) {
     auto antecedent = conjunctAll(conjunction.antecedents, mgr);
-    // Every consequent, whether or not it has an annotation: a loop's
-    // precondition has none, and skipping it would drop it unproven.
     for (auto consequent : conjunction.consequents) {
       auto fails =
           mgr.mkTerm(cvc5::Kind::IMPLIES,
