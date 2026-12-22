@@ -334,14 +334,14 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
                 auto lhs = getExpression(shlOp.getLhs());
                 return mgr.mkTerm(cvc5::Kind::MULT, {lhs, factor});
               })
-          .Case<felt::ShrFeltOp>(
-              [this, getConstShiftFactor](felt::ShrFeltOp shrOp) {
-                auto factor = getInteger(getConstShiftFactor(shrOp.getRhs()));
-                // Integer division requires the canonical field representative.
-                auto lhs = _reduce_mod_impl(getExpression(shrOp.getLhs()),
-                                            field.prime());
-                return mgr.mkTerm(cvc5::Kind::INTS_DIVISION, {lhs, factor});
-              })
+          .Case<felt::ShrFeltOp>([this,
+                                  getConstShiftFactor](felt::ShrFeltOp shrOp) {
+            auto factor = getInteger(getConstShiftFactor(shrOp.getRhs()));
+            // Integer division requires the canonical field representative.
+            auto lhs =
+                _reduce_mod_impl(getExpression(shrOp.getLhs()), field.prime());
+            return mgr.mkTerm(cvc5::Kind::INTS_DIVISION, {lhs, factor});
+          })
           .Case<polymorphic::ConstReadOp>(
               [this](polymorphic::ConstReadOp constRead) {
                 return getConstant(constRead.getConstName());
