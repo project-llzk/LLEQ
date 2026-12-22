@@ -337,7 +337,9 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
           .Case<felt::ShrFeltOp>(
               [this, getConstShiftFactor](felt::ShrFeltOp shrOp) {
                 auto factor = getInteger(getConstShiftFactor(shrOp.getRhs()));
-                auto lhs = getExpression(shrOp.getLhs());
+                // Integer division requires the canonical field representative.
+                auto lhs = _reduce_mod_impl(getExpression(shrOp.getLhs()),
+                                            field.prime());
                 return mgr.mkTerm(cvc5::Kind::INTS_DIVISION, {lhs, factor});
               })
           .Case<polymorphic::ConstReadOp>(

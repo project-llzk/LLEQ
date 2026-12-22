@@ -1,0 +1,24 @@
+// REQUIRES: z3
+// RUN: lleq wp --field babybear --struct Shift %s > %t.smt2
+// RUN: "$LLEQ_Z3" %t.smt2 > %t.out || true
+// RUN: FileCheck --input-file=%t.out %s
+
+// In BabyBear, (0 - 1) >> 1 is (2013265921 - 1) / 2.
+module attributes {llzk.lang, llzk.main = !struct.type<@Shift>} {
+  struct.def @Shift {
+    struct.member @out : !felt.type {llzk.pub, signal}
+    function.def @product() -> !struct.type<@Shift> attributes {function.allow_non_native_field_ops, function.allow_witness, function.allow_constraint} {
+      %self = struct.new : <@Shift>
+      %zero = felt.const 0
+      %one = felt.const 1
+      %wrapped = felt.sub %zero, %one : !felt.type, !felt.type
+      %half = felt.shr %wrapped, %one : !felt.type, !felt.type
+      struct.writem %self[@out] = %half : <@Shift>, !felt.type
+      %out = struct.readm %self[@out] : <@Shift>, !felt.type
+      %expected = felt.const 1006632960
+      constrain.eq %out, %expected : !felt.type, !felt.type
+      function.return %self : !struct.type<@Shift>
+    }
+  }
+}
+// CHECK: {{^}}unsat
