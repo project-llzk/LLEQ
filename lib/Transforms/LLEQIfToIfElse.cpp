@@ -18,7 +18,7 @@ FailureOr<scf::IfOp> addElseToIf(scf::IfOp op, RewriterBase &rewriter) {
   if (op.getElseRegion().empty()) {
     auto elseBlock = rewriter.createBlock(&op.getElseRegion());
     rewriter.setInsertionPointToStart(elseBlock);
-    rewriter.create<scf::YieldOp>(op->getLoc());
+    scf::YieldOp::create(rewriter, op->getLoc());
   }
   return op;
 }
