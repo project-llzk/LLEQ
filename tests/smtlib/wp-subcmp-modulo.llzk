@@ -37,7 +37,7 @@ module attributes {llzk.lang} {
     }
   }
   // Both calls reduce the two felt operands and leave the index unchanged.
-  // ENC-COUNT-2: (init-Child (mod {{[^)]*(\)[^)]*)?}}) (mod {{[^)]*(\)[^)]*)?}}) 7)
+  // ENC-COUNT-2: (init-struct-@Child (mod {{[^)]*(\)[^)]*)?}}) (mod {{[^)]*(\)[^)]*)?}}) 7)
   // EQ: {{^unsat$}}
 
   // Changing the first argument by one must still permit a counterexample.
