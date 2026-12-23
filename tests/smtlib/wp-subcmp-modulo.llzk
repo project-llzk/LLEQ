@@ -1,0 +1,60 @@
+// REQUIRES: z3
+// RUN: lleq wp --field bn128 --struct Equivalent %s > %t.eq.smt2
+// RUN: FileCheck %s --check-prefix=ENC --input-file=%t.eq.smt2
+// RUN: sed '/(get-model)/d' %t.eq.smt2 | "$LLEQ_Z3" -in | FileCheck %s --check-prefix=EQ
+// RUN: lleq wp --field bn128 --struct Different %s > %t.diff.smt2
+// RUN: "$LLEQ_Z3" %t.diff.smt2 | FileCheck %s --check-prefix=DIFF
+
+module attributes {llzk.lang} {
+  struct.def @Child {
+    function.def @compute(%x: !felt.type, %y: !felt.type, %i: index) -> !struct.type<@Child> {
+      %self = struct.new : <@Child>
+      function.return %self : !struct.type<@Child>
+    }
+    function.def @constrain(%self: !struct.type<@Child>, %x: !felt.type, %y: !felt.type, %i: index) {
+      function.return
+    }
+  }
+
+  // (x + p, -1) and (x, p - 1) represent the same pair of field elements.
+  struct.def @Equivalent {
+    struct.member @child : !struct.type<@Child>
+    function.def @product(%x: !felt.type) -> !struct.type<@Equivalent> attributes {function.allow_constraint, function.allow_witness} {
+      %self = struct.new : <@Equivalent> {product_source = "compute"}
+      %i = arith.constant 7 : index
+      %zero = felt.const 0
+      %one = felt.const 1
+      %p = felt.const 21888242871839275222246405745257275088548364400416034343698204186575808495617
+      %sum = felt.add %x, %p {product_source = "compute"}
+      %neg = felt.sub %zero, %one {product_source = "compute"}
+      %w = function.call @Child::@compute(%sum, %neg, %i) : (!felt.type, !felt.type, index) -> !struct.type<@Child> {product_source = "compute"}
+      struct.writem %self[@child] = %w : <@Equivalent>, !struct.type<@Child> {product_source = "compute"}
+
+      %last = felt.sub %p, %one {product_source = "constrain"}
+      %c = struct.readm %self[@child] : <@Equivalent>, !struct.type<@Child> {product_source = "constrain"}
+      function.call @Child::@constrain(%c, %x, %last, %i) : (!struct.type<@Child>, !felt.type, !felt.type, index) -> () {product_source = "constrain"}
+      function.return %self : !struct.type<@Equivalent>
+    }
+  }
+  // Both calls reduce the two felt operands and leave the index unchanged.
+  // ENC-COUNT-2: (init-Child (mod {{[^)]*(\)[^)]*)?}}) (mod {{[^)]*(\)[^)]*)?}}) 7)
+  // EQ: {{^unsat$}}
+
+  // Changing the first argument by one must still permit a counterexample.
+  struct.def @Different {
+    struct.member @child : !struct.type<@Child>
+    function.def @product(%x: !felt.type) -> !struct.type<@Different> attributes {function.allow_constraint, function.allow_witness} {
+      %self = struct.new : <@Different> {product_source = "compute"}
+      %i = arith.constant 7 : index
+      %one = felt.const 1
+      %sum = felt.add %x, %one {product_source = "compute"}
+      %w = function.call @Child::@compute(%sum, %one, %i) : (!felt.type, !felt.type, index) -> !struct.type<@Child> {product_source = "compute"}
+      struct.writem %self[@child] = %w : <@Different>, !struct.type<@Child> {product_source = "compute"}
+
+      %c = struct.readm %self[@child] : <@Different>, !struct.type<@Child> {product_source = "constrain"}
+      function.call @Child::@constrain(%c, %x, %one, %i) : (!struct.type<@Child>, !felt.type, !felt.type, index) -> () {product_source = "constrain"}
+      function.return %self : !struct.type<@Different>
+    }
+  }
+  // DIFF: {{^sat$}}
+}
