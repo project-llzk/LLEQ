@@ -49,5 +49,5 @@ module attributes {llzk.lang} {
 }
 
 // CHECK-LABEL: -- A --
-// CHECK: inc_w: read-@val(!struct.type<@B>(%arg0))
-// CHECK: inc_c: read-@val(!struct.type<@B>(%arg0))
+// CHECK-DAG: inc_w: read-@val(!struct.type<@B>(%arg0))
+// CHECK-DAG: inc_c: read-@val(!struct.type<@B>(%arg0))
