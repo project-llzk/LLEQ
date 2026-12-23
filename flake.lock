@@ -32,16 +32,16 @@
         "release-helpers": "release-helpers"
       },
       "locked": {
-        "lastModified": 1797374027,
-        "narHash": "sha256-dHdV3gamH6Q2Uq/IWEOYxKkyI8sycOQMWris3WM9e5Q=",
+        "lastModified": 1798048087,
+        "narHash": "sha256-lelzUH5wilZMTysJl0/HMJKSX20X/cgO/4ifXETXbbM=",
         "owner": "project-llzk",
         "repo": "llzk-lib",
-        "rev": "f72c60c77bf66dcc4e5e0d1b2a06075373d08edf",
+        "rev": "658d1d7cfeaec743ffa2f9e34e612423aeb409db",
         "type": "github"
       },
       "original": {
         "owner": "project-llzk",
-        "ref": "fix/product-alignment-symbolic-store",
+        "ref": "main",
         "repo": "llzk-lib",
         "type": "github"
       }
