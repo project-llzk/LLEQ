@@ -64,7 +64,8 @@ SymbolicStore::buildStore(llzk::component::StructDefOp structDef) {
     mlir::SymbolTableCollection tables;
     llzk::LightweightSignalEquivalenceAnalysis equivalence{component};
 
-    llzk::ProductAligner aligner{tables, equivalence};
+    llzk::ProductAligner aligner{
+        tables, equivalence, /*assumeSubcomponentSoundness=*/true};
     if (!aligner.alignFuncs(component, component.getComputeFuncOp(),
                             component.getConstrainFuncOp())) {
       return failure();

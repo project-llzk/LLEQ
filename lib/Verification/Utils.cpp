@@ -31,7 +31,8 @@ void ensureProductFunc(ModuleOp module, component::StructDefOp structDef) {
 
   SymbolTableCollection tables;
   LightweightSignalEquivalenceAnalysis equivalence(module);
-  ProductAligner aligner(tables, equivalence);
+  ProductAligner aligner(tables, equivalence,
+                         /*assumeSubcomponentSoundness=*/true);
   auto productFunc = aligner.alignFuncs(structDef, computeFunc, constrainFunc);
   if (!productFunc) {
     structDef.emitError()
