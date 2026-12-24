@@ -88,8 +88,9 @@ void applyContractToStruct(verif::ContractOp contract) {
     llvm::TypeSwitch<Operation &, void>(contractOp)
         .Case<verif::RequireComputeOp, verif::RequireConstrainOp>(
             [&rewriter, &mapping](auto op) {
-              rewriter.create<boolean::AssertOp>(
-                  op.getLoc(), mapping.lookupOrDefault(op.getCondition()),
+              boolean::AssertOp::create(
+                  rewriter, op.getLoc(),
+                  mapping.lookupOrDefault(op.getCondition()),
                   StringAttr::get(op.getContext()));
             })
         .Default(
