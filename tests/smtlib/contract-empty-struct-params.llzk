@@ -1,0 +1,30 @@
+// RUN: lleq wp --field babybear --struct ContractEmpty %s > %t.smt2
+// RUN: sed '/^(get-model)$/d' %t.smt2 | "$LLEQ_Z3" -in | FileCheck %s --check-prefix=WITH-CONTRACT
+// RUN: sed '/^[[:space:]]*verif.require_compute /d' %s | lleq wp --field babybear --struct ContractEmpty - > %t.unrestricted.smt2
+// RUN: sed '/^(get-model)$/d' %t.unrestricted.smt2 | "$LLEQ_Z3" -in | FileCheck %s --check-prefix=WITHOUT-PRECONDITION
+
+// Contract application must recognize the returned @ContractEmpty<[]> allocation.
+// The witness writes x and the constraints require out=0. They agree only under
+// the contract's x=0 precondition; removing it must expose a counterexample.
+module attributes {llzk.lang} {
+  struct.def @ContractEmpty {
+    struct.member @out : !felt.type {signal}
+    function.def @product(%x: !felt.type) -> !struct.type<@ContractEmpty<[]>> attributes {function.allow_constraint, function.allow_witness} {
+      %self = struct.new : <@ContractEmpty<[]>> {product_source = "compute"}
+      struct.writem %self[@out] = %x : <@ContractEmpty<[]>>, !felt.type {product_source = "compute"}
+      %out = struct.readm %self[@out] : <@ContractEmpty<[]>>, !felt.type {product_source = "constrain"}
+      %zero = felt.const 0 {product_source = "constrain"}
+      constrain.eq %out, %zero : !felt.type, !felt.type {product_source = "constrain"}
+      function.return %self : !struct.type<@ContractEmpty<[]>>
+    }
+  }
+
+  verif.contract @ZeroInput for @ContractEmpty(%self: !struct.type<@ContractEmpty<[]>>, %x: !felt.type) {
+    %zero = felt.const 0
+    %isZero = bool.cmp eq(%x, %zero) : !felt.type, !felt.type
+    verif.require_compute %isZero
+  }
+}
+
+// WITH-CONTRACT: {{^unsat$}}
+// WITHOUT-PRECONDITION: {{^sat$}}
