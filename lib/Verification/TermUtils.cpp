@@ -24,6 +24,7 @@
 #include <llzk/Dialect/Cast/IR/Ops.h>
 #include <llzk/Dialect/Constrain/IR/Ops.h>
 #include <llzk/Dialect/Felt/IR/Ops.h>
+#include <llzk/Dialect/Felt/IR/Types.h>
 #include <llzk/Dialect/Function/IR/Ops.h>
 #include <llzk/Dialect/LLZK/IR/Ops.h>
 #include <llzk/Dialect/Polymorphic/IR/Ops.h>
@@ -288,6 +289,22 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
     return expression;
   }
 
+  auto getConstShiftFactor = [](Value val) -> DynamicAPInt {
+    // Require that shifts are by a known constant
+    using llzk::operator<<;
+    auto one = llzk::toDynamicAPInt(1);
+    if (auto constOp = val.getDefiningOp<felt::FeltConstantOp>()) {
+      return one << constOp.getValue().getRawValue();
+    }
+    if (auto constOp = val.getDefiningOp<arith::ConstantIndexOp>()) {
+      return one << constOp.value();
+    }
+    if (auto constOp = val.getDefiningOp<arith::ConstantIntOp>()) {
+      return one << constOp.value();
+    }
+    throw util::UnsupportedConstruct(val.getLoc(), "non-constant shift amount");
+  };
+
   // Otherwise, switch on the type of the operation
   auto expression =
       llvm::TypeSwitch<Operation *, cvc5::Term>(op)
@@ -311,6 +328,20 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
 
                 return result;
               })
+          .Case<felt::ShlFeltOp>(
+              [this, getConstShiftFactor](felt::ShlFeltOp shlOp) {
+                auto factor = getInteger(getConstShiftFactor(shlOp.getRhs()));
+                auto lhs = getExpression(shlOp.getLhs());
+                return mgr.mkTerm(cvc5::Kind::MULT, {lhs, factor});
+              })
+          .Case<felt::ShrFeltOp>([this,
+                                  getConstShiftFactor](felt::ShrFeltOp shrOp) {
+            auto factor = getInteger(getConstShiftFactor(shrOp.getRhs()));
+            // Integer division requires the canonical field representative.
+            auto lhs =
+                _reduce_mod_impl(getExpression(shrOp.getLhs()), field.prime());
+            return mgr.mkTerm(cvc5::Kind::INTS_DIVISION, {lhs, factor});
+          })
           .Case<polymorphic::ConstReadOp>(
               [this](polymorphic::ConstReadOp constRead) {
                 return getConstant(constRead.getConstName());
