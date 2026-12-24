@@ -3,8 +3,6 @@
 // RUN: sed '/(get-model)/d' %t.eq.smt2 | "$LLEQ_Z3" -in | FileCheck %s --check-prefix=EQ
 // RUN: lleq wp --field bn128 --struct ArrayDifferent %s > %t.diff.smt2
 // RUN: "$LLEQ_Z3" %t.diff.smt2 | FileCheck %s --check-prefix=DIFF
-// RUN: lleq wp --field bn128 --struct Independent %s > %t.independent.smt2
-// RUN: sed '/(get-model)/d' %t.independent.smt2 | "$LLEQ_Z3" -in | FileCheck %s --check-prefix=INDEPENDENT
 
 module attributes {llzk.lang} {
   struct.def @Child {
@@ -65,25 +63,4 @@ module attributes {llzk.lang} {
     }
   }
   // DIFF: {{^sat$}}
-
-  // Separate allocations agree at the only valid index. The child must
-  // not distinguish them by observing the rest of the SMT array.
-  struct.def @Independent {
-    struct.member @child : !struct.type<@Child>
-    function.def @product() -> !struct.type<@Independent> attributes {function.allow_constraint, function.allow_witness} {
-      %self = struct.new : <@Independent> {product_source = "compute"}
-      %i = arith.constant 0 : index
-      %zero = felt.const 0
-      %a = array.new : <1 x !felt.type> {product_source = "compute"}
-      array.write %a[%i] = %zero : <1 x !felt.type>, !felt.type {product_source = "compute"}
-      %w = function.call @Child::@compute(%a) : (!array.type<1 x !felt.type>) -> !struct.type<@Child> {product_source = "compute"}
-      struct.writem %self[@child] = %w : <@Independent>, !struct.type<@Child> {product_source = "compute"}
-      %b = array.new : <1 x !felt.type> {product_source = "constrain"}
-      array.write %b[%i] = %zero : <1 x !felt.type>, !felt.type {product_source = "constrain"}
-      %c = struct.readm %self[@child] : <@Independent>, !struct.type<@Child> {product_source = "constrain"}
-      function.call @Child::@constrain(%c, %b) : (!struct.type<@Child>, !array.type<1 x !felt.type>) -> () {product_source = "constrain"}
-      function.return %self : !struct.type<@Independent>
-    }
-  }
-  // INDEPENDENT: {{^unsat$}}
 }

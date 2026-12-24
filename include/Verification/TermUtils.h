@@ -192,7 +192,7 @@ private:
                                cvc5::Term);
 
   cvc5::Term _array_quantified_term(
-      std::function<cvc5::Term(llvm::ArrayRef<cvc5::Term>, cvc5::Term)>,
+      std::function<cvc5::Term(llvm::ArrayRef<cvc5::Term>)>,
       llvm::ArrayRef<int64_t>);
 
   cvc5::Term _get_term(FormulaTerm auto t) {

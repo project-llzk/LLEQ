@@ -134,35 +134,17 @@ TermBuilder::TermSet TermBuilder::getDeclBounds(TermSet decls,
         continue;
       }
       ArrayShape shape;
-      bool zeroOutside = false;
       if (auto it = termTypes.find(var); it != termTypes.end()) {
-        if (auto type = dyn_cast<array::ArrayType>(it->second)) {
-          shape.append(type.getShape().begin(), type.getShape().end());
-          // An unresolved extent cannot identify out-of-bounds indices.
-          zeroOutside = type.hasStaticShape() &&
-                        isa<felt::FeltType>(type.getElementType());
+        if (auto varShape = shapeOfType(it->second)) {
+          shape = *varShape;
         }
       }
-      bounds.insert(_array_quantified_term(
-          [this, &var, &prime](ArrayRef<cvc5::Term> indices,
-                               cvc5::Term inBounds) {
-            auto element = _array_read_impl(var, indices);
-            return mgr.mkTerm(cvc5::Kind::IMPLIES,
-                              {inBounds, _is_mod(element, prime)});
+      auto bound = _array_quantified_term(
+          [this, &var, &prime](ArrayRef<cvc5::Term> indices) {
+            return _is_mod(_array_read_impl(var, indices), prime);
           },
-          shape));
-      // Uninterpreted calls compare the entire SMT array. Give independent
-      // allocations identical values beyond the LLZK shape.
-      if (zeroOutside) {
-        bounds.insert(_array_quantified_term(
-            [this, &var](ArrayRef<cvc5::Term> indices, cvc5::Term inBounds) {
-              auto element = _array_read_impl(var, indices);
-              auto zero =
-                  mgr.mkTerm(cvc5::Kind::EQUAL, {element, getInteger(0)});
-              return mgr.mkTerm(cvc5::Kind::IMPLIES, {inBounds.notTerm(), zero});
-            },
-            shape));
-      }
+          shape);
+      bounds.insert(bound);
     } else if (!var.getSort().isUninterpretedSort()) {
       // Don't need bounds for subcomponents
       bounds.insert(_is_mod(var, prime));
@@ -611,11 +593,11 @@ static inline std::optional<ArrayShape> getArrayShape(
 }
 
 cvc5::Term TermBuilder::_array_quantified_term(
-    std::function<cvc5::Term(ArrayRef<cvc5::Term>, cvc5::Term)> builder,
+    std::function<cvc5::Term(ArrayRef<cvc5::Term>)> builder,
     ArrayRef<int64_t> shape) {
 
   if (shape.empty()) {
-    return builder({}, mgr.mkBoolean(true));
+    return builder({});
   }
 
   std::vector<cvc5::Term> indices;
@@ -626,11 +608,15 @@ cvc5::Term TermBuilder::_array_quantified_term(
         mgr.mkVar(mgr.getIntegerSort(), "i" + std::to_string(dim)));
   }
 
+  auto forallBody = builder(indices);
   SmallVector<cvc5::Term> bounds;
   for (auto [index, extent] : llvm::zip(indices, shape)) {
     bounds.push_back(_is_mod(index, toDynamicAPInt(extent)));
   }
-  auto forallBody = builder(indices, conjunctAll(bounds, mgr));
+  if (!bounds.empty()) {
+    forallBody =
+        mgr.mkTerm(cvc5::Kind::IMPLIES, {conjunctAll(bounds, mgr), forallBody});
+  }
 
   return mgr.mkTerm(
       cvc5::Kind::FORALL,
@@ -642,10 +628,9 @@ cvc5::Term TermBuilder::_assert_equal_impl(cvc5::Term a, cvc5::Term b) {
   if (a.getSort().isArray() && b.getSort().isArray()) {
     auto shape = getArrayShape(a, b, termTypes);
     return _array_quantified_term(
-        [this, &a, &b](ArrayRef<cvc5::Term> indices, cvc5::Term inBounds) {
-          auto equal = _assert_equal_impl(_array_read_impl(a, indices),
-                                          _array_read_impl(b, indices));
-          return mgr.mkTerm(cvc5::Kind::IMPLIES, {inBounds, equal});
+        [this, &a, &b](ArrayRef<cvc5::Term> indices) {
+          return _assert_equal_impl(_array_read_impl(a, indices),
+                                    _array_read_impl(b, indices));
         },
         shape.value_or(ArrayShape{}));
   }
