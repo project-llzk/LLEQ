@@ -1,0 +1,66 @@
+// REQUIRES: z3
+// RUN: lleq wp --field bn128 --struct ArrayEquivalent %s > %t.eq.smt2
+// RUN: sed '/(get-model)/d' %t.eq.smt2 | "$LLEQ_Z3" -in | FileCheck %s --check-prefix=EQ
+// RUN: lleq wp --field bn128 --struct ArrayDifferent %s > %t.diff.smt2
+// RUN: "$LLEQ_Z3" %t.diff.smt2 | FileCheck %s --check-prefix=DIFF
+
+module attributes {llzk.lang} {
+  struct.def @Child {
+    struct.member @out : !felt.type {llzk.pub, signal}
+    function.def @compute(%a: !array.type<1 x !felt.type>) -> !struct.type<@Child> {
+      %self = struct.new : <@Child>
+      %i = arith.constant 0 : index
+      %v = array.read %a[%i] : <1 x !felt.type>, !felt.type
+      struct.writem %self[@out] = %v : <@Child>, !felt.type
+      function.return %self : !struct.type<@Child>
+    }
+    function.def @constrain(%self: !struct.type<@Child>, %a: !array.type<1 x !felt.type>) {
+      %i = arith.constant 0 : index
+      %v = array.read %a[%i] : <1 x !felt.type>, !felt.type
+      %out = struct.readm %self[@out] : <@Child>, !felt.type
+      constrain.eq %out, %v : !felt.type
+      function.return
+    }
+  }
+
+  // Reuse one allocation so the SMT arrays agree outside the LLZK shape.
+  // The two writes store the same field element, x + p and x.
+  struct.def @ArrayEquivalent {
+    struct.member @child : !struct.type<@Child>
+    function.def @product(%x: !felt.type) -> !struct.type<@ArrayEquivalent> attributes {function.allow_constraint, function.allow_witness} {
+      %self = struct.new : <@ArrayEquivalent> {product_source = "compute"}
+      %i = arith.constant 0 : index
+      %p = felt.const 21888242871839275222246405745257275088548364400416034343698204186575808495617
+      %sum = felt.add %x, %p {product_source = "compute"}
+      %a = array.new : <1 x !felt.type> {product_source = "compute"}
+      array.write %a[%i] = %sum : <1 x !felt.type>, !felt.type {product_source = "compute"}
+      %w = function.call @Child::@compute(%a) : (!array.type<1 x !felt.type>) -> !struct.type<@Child> {product_source = "compute"}
+      struct.writem %self[@child] = %w : <@ArrayEquivalent>, !struct.type<@Child> {product_source = "compute"}
+      array.write %a[%i] = %x : <1 x !felt.type>, !felt.type {product_source = "constrain"}
+      %c = struct.readm %self[@child] : <@ArrayEquivalent>, !struct.type<@Child> {product_source = "constrain"}
+      function.call @Child::@constrain(%c, %a) : (!struct.type<@Child>, !array.type<1 x !felt.type>) -> () {product_source = "constrain"}
+      function.return %self : !struct.type<@ArrayEquivalent>
+    }
+  }
+  // EQ: {{^unsat$}}
+
+  // A write of p must remain feasible and distinguishable from a write of 1.
+  struct.def @ArrayDifferent {
+    struct.member @child : !struct.type<@Child>
+    function.def @product() -> !struct.type<@ArrayDifferent> attributes {function.allow_constraint, function.allow_witness} {
+      %self = struct.new : <@ArrayDifferent> {product_source = "compute"}
+      %i = arith.constant 0 : index
+      %one = felt.const 1
+      %p = felt.const 21888242871839275222246405745257275088548364400416034343698204186575808495617
+      %a = array.new : <1 x !felt.type> {product_source = "compute"}
+      array.write %a[%i] = %p : <1 x !felt.type>, !felt.type {product_source = "compute"}
+      %w = function.call @Child::@compute(%a) : (!array.type<1 x !felt.type>) -> !struct.type<@Child> {product_source = "compute"}
+      struct.writem %self[@child] = %w : <@ArrayDifferent>, !struct.type<@Child> {product_source = "compute"}
+      array.write %a[%i] = %one : <1 x !felt.type>, !felt.type {product_source = "constrain"}
+      %c = struct.readm %self[@child] : <@ArrayDifferent>, !struct.type<@Child> {product_source = "constrain"}
+      function.call @Child::@constrain(%c, %a) : (!struct.type<@Child>, !array.type<1 x !felt.type>) -> () {product_source = "constrain"}
+      function.return %self : !struct.type<@ArrayDifferent>
+    }
+  }
+  // DIFF: {{^sat$}}
+}

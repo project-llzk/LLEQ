@@ -25,6 +25,7 @@
 #include <llzk/Dialect/Cast/IR/Ops.h>
 #include <llzk/Dialect/Constrain/IR/Ops.h>
 #include <llzk/Dialect/Felt/IR/Ops.h>
+#include <llzk/Dialect/Felt/IR/Types.h>
 #include <llzk/Dialect/Function/IR/Ops.h>
 #include <llzk/Dialect/Struct/IR/Ops.h>
 #include <llzk/Util/DynamicAPIntHelper.h>
@@ -480,8 +481,14 @@ void WeakestPreconditionAnalysis::calculateWP(Operation *op,
               builder.assertEqual(builder.arrayRead(arr, indices), value));
           return llvm::Error::success();
         }
+        // Preserve the field bounds of the original array across SMT stores.
+        // Subcomponent calls observe the stored integer representation.
+        auto element = builder.getExpression(value);
+        if (isa<felt::FeltType>(value.getType())) {
+          element = builder.reduceMod(element, field.prime());
+        }
         postcondition.substitute(builder.getConstant(arr),
-                                 builder.arrayWrite(arr, indices, value));
+                                 builder.arrayWrite(arr, indices, element));
         return llvm::Error::success();
       })
       .Case<constrain::EmitEqualityOp>([this,
