@@ -546,7 +546,11 @@ cvc5::Term TermBuilder::initSubcmp(component::StructDefOp subcmp,
   termArgs.reserve(args.size() + 1);
 
   for (auto arg : args) {
-    termArgs.push_back(getExpression(arg));
+    auto term = getExpression(arg);
+    if (isa<felt::FeltType>(arg.getType())) {
+      term = reduceMod(term, field.prime());
+    }
+    termArgs.push_back(term);
   }
   return mgr.mkTerm(cvc5::Kind::APPLY_UF, termArgs);
 }
