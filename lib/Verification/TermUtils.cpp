@@ -8,6 +8,7 @@
 #include "Util/StructType.h"
 #include "Verification/Utils.h"
 
+#include <algorithm>
 #include <llvm/ADT/DenseSet.h>
 #include <llvm/ADT/DynamicAPInt.h>
 #include <llvm/ADT/STLExtras.h>
@@ -28,6 +29,7 @@
 #include <llzk/Dialect/Function/IR/Ops.h>
 #include <llzk/Dialect/LLZK/IR/Ops.h>
 #include <llzk/Dialect/Polymorphic/IR/Ops.h>
+#include <llzk/Dialect/Shared/ConstantValue.h>
 #include <llzk/Dialect/Struct/IR/Ops.h>
 #include <llzk/Util/DynamicAPIntHelper.h>
 #include <llzk/Util/TypeHelper.h>
@@ -289,20 +291,23 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
     return expression;
   }
 
-  auto getConstShiftFactor = [](Value val) -> DynamicAPInt {
-    // Require that shifts are by a known constant
+  auto getConstShiftFactor = [this, op](Value val) -> DynamicAPInt {
+    // Interpret shift amounts as unsigned field representatives.
+    auto constant = llzk::getConstantValue(val);
+    if (failed(constant)) {
+      throw util::UnsupportedConstruct(val.getLoc(), "non-constant shift amount");
+    }
+    DynamicAPInt amount = field.reduce(*constant);
+
+    if (isa<felt::ShlFeltOp>(op)) {
+      return llzk::modExp(DynamicAPInt(2), amount, field.prime());
+    }
+
+    // Right shifts require an exact divisor. Shifting by the field
+    // bit width already yields zero for every field representative.
     using llzk::operator<<;
-    auto one = llzk::toDynamicAPInt(1);
-    if (auto constOp = val.getDefiningOp<felt::FeltConstantOp>()) {
-      return one << constOp.getValue().getRawValue();
-    }
-    if (auto constOp = val.getDefiningOp<arith::ConstantIndexOp>()) {
-      return one << constOp.value();
-    }
-    if (auto constOp = val.getDefiningOp<arith::ConstantIntOp>()) {
-      return one << constOp.value();
-    }
-    throw util::UnsupportedConstruct(val.getLoc(), "non-constant shift amount");
+    return DynamicAPInt(1) <<
+           std::min(amount, DynamicAPInt(field.bitWidth()));
   };
 
   // Otherwise, switch on the type of the operation
