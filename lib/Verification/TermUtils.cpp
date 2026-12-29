@@ -295,7 +295,8 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
     // Interpret shift amounts as unsigned field representatives.
     auto constant = llzk::getConstantValue(val);
     if (failed(constant)) {
-      throw util::UnsupportedConstruct(val.getLoc(), "non-constant shift amount");
+      throw util::UnsupportedConstruct(val.getLoc(),
+                                       "non-constant shift amount");
     }
     DynamicAPInt amount = field.reduce(*constant);
 
@@ -306,8 +307,7 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
     // Right shifts require an exact divisor. Shifting by the field
     // bit width already yields zero for every field representative.
     using llzk::operator<<;
-    return DynamicAPInt(1) <<
-           std::min(amount, DynamicAPInt(field.bitWidth()));
+    return DynamicAPInt(1) << std::min(amount, DynamicAPInt(field.bitWidth()));
   };
 
   // Otherwise, switch on the type of the operation
