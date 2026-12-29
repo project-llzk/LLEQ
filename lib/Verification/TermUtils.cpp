@@ -255,9 +255,7 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
   }
 
   Operation *op = value.getDefiningOp();
-  // TODO: we could theoretically handle a value yielded from an scf.if with
-  // multiple values
-  if (op == nullptr || op->getNumResults() != 1) {
+  if (op == nullptr) {
     return getConstant(value);
   }
 
@@ -452,6 +450,15 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
             throw util::UnsupportedConstruct(
                 op->getLoc(), ("op: " + op->getName().getStringRef()).str());
           });
+
+  // This is conservative, since we could also try to handle e.g. one of
+  // multiple values yielded from `scf.if`. But if the defining op has multiple
+  // results, then `expression` isn't really its result. Checking this here
+  // instead of earlier so that any "unsupported construct" warnings have a
+  // chance to go off first
+  if (op->getNumResults() != 1) {
+    return getConstant(value);
+  }
 
   expressions.insert({value, expression});
   return expression;

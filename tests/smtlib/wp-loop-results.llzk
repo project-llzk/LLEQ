@@ -1,0 +1,25 @@
+// RUN: lleq wp --struct Pair --field bn128 %s 2>&1 | FileCheck %s --implicit-check-not=check-sat
+
+// Keep both loop results live in the witness and constraint paths.
+module attributes {llzk.lang} {
+  struct.def @Pair {
+    struct.member @out : !felt.type {llzk.pub, signal}
+    function.def @product(%x: !felt.type) -> !struct.type<@Pair> attributes {function.allow_constraint, function.allow_witness} {
+      %self = struct.new : <@Pair> {product_source = "compute"}
+      %lo = arith.constant 0 : index
+      %hi = arith.constant 2 : index
+      %step = arith.constant 1 : index
+      %r:2 = scf.for %i = %lo to %hi step %step iter_args(%w = %x, %c = %x) -> (!felt.type, !felt.type) {
+        %a = felt.add %w, %x : !felt.type, !felt.type {product_source = "compute"}
+        %b = felt.add %c, %x : !felt.type, !felt.type {product_source = "constrain"}
+        scf.yield %a, %b : !felt.type, !felt.type
+      } {product_source = "fused"}
+      struct.writem %self[@out] = %r#0 : <@Pair>, !felt.type {product_source = "compute"}
+      %out = struct.readm %self[@out] : <@Pair>, !felt.type {product_source = "constrain"}
+      constrain.eq %out, %r#1 : !felt.type {product_source = "constrain"}
+      function.return %self : !struct.type<@Pair>
+    }
+  }
+}
+
+// CHECK: Unsupported: loop-yielded values
