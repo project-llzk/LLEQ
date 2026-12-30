@@ -1,6 +1,6 @@
-// RUN: lleq dump-store --struct Reduce %s | FileCheck --enable-var-scope %s
+// RUN: lleq dump-store --struct Reduce %s | FileCheck %s
 // XFAIL: *
-// Should pass once loop fusion is merged
+// Alignment currently leaves two single-result loops.
 
 module attributes {llzk.lang} {
     poly.template @ReduceTemplate {
@@ -46,5 +46,6 @@ module attributes {llzk.lang} {
     }
 }
 
-// CHECK-DAG: sum_w: ?1
-// CHECK-DAG: sum_c: ?1
+// CHECK-DAG: sum_w:
+// CHECK-DAG: sum_c:
+// CHECK: sum: equivalent

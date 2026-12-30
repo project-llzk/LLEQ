@@ -93,6 +93,7 @@ public:
 
 class ScalarLattice : public mlir::dataflow::Lattice<SymbolValue> {
   SymbolValue value;
+  bool hasLoopSummary = false;
 
 public:
   using Lattice::Lattice;
@@ -111,7 +112,19 @@ public:
     return join(static_cast<const ScalarLattice &>(other).value);
   }
 
+  /// A proven exit summary already covers both the entry and backedge.
+  /// Pin it only on this result. Users join the symbol normally.
+  mlir::ChangeResult setLoopSummary(Symbol summary) {
+    assert(!value.isInitialized() && "loop result already visited");
+    value = summary;
+    hasLoopSummary = true;
+    return mlir::ChangeResult::Change;
+  }
+
   mlir::ChangeResult join(SymbolValue otherValue) {
+    if (hasLoopSummary) {
+      return mlir::ChangeResult::NoChange;
+    }
     SymbolValue newValue = SymbolValue::join(value, otherValue, getAnchor());
     if (value == newValue) {
       return mlir::ChangeResult::NoChange;

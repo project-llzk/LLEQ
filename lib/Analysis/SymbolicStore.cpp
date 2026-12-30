@@ -4,6 +4,7 @@
  */
 
 #include "Analysis/SymbolicStore.h"
+#include "Analysis/LoopInductionAnalysis.h"
 #include "Analysis/ScalarSymbolAnalysis.h"
 #include "Analysis/Store.h"
 #include "Analysis/SymbolExpr.h"
@@ -87,10 +88,7 @@ SymbolicStore::buildStore(llzk::component::StructDefOp structDef) {
     return mlir::failure();
   }
 
-  solver.load<lleq::ScalarSymbolAnalysis>(*pool);
-  solver.load<lleq::SymbolicStoreAnalysis>(*pool);
-
-  if (mlir::failed(solver.initializeAndRun(productFunc))) {
+  if (mlir::failed(runSymbolicAnalyses(solver, productFunc, *pool))) {
     return mlir::failure();
   }
   mlir::ProgramPoint *terminator =

@@ -1,5 +1,4 @@
-// RUN: lleq dump-store --struct Reduce %s | FileCheck --enable-var-scope %s
-// Should pass once loop fusion is merged
+// RUN: lleq dump-store --struct Reduce %s | FileCheck %s
 
 module attributes {llzk.lang} {
     poly.template @ReduceTemplate {
@@ -32,7 +31,7 @@ module attributes {llzk.lang} {
 
                 %sum = scf.for %i = %c0 to %N step %c1 iter_args(%iter_sum = %sum0) -> !felt.type {
                     %val_i = array.read %vals[%i] : !array.type<@N x !felt.type>, !felt.type
-                    %new_sum = felt.add %iter_sum, %val_i
+                    %new_sum = felt.sub %iter_sum, %val_i
                     scf.yield %new_sum : !felt.type
                 }
 
@@ -45,5 +44,6 @@ module attributes {llzk.lang} {
     }
 }
 
-// CHECK-DAG: sum_w: ?2
-// CHECK-DAG: sum_c: ?5
+// CHECK-DAG: sum_w:
+// CHECK-DAG: sum_c:
+// CHECK: sum: not equivalent

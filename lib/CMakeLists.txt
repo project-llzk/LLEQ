@@ -6,6 +6,7 @@ set(Analysis_SRC
     Analysis/SymbolExpr.cpp
     Analysis/Unification.cpp
     Analysis/SymbolicStore.cpp
+    Analysis/LoopInductionAnalysis.cpp
     Analysis/ScalarSymbolAnalysis.cpp
     Analysis/SymbolicStoreAnalysis.cpp)
 
