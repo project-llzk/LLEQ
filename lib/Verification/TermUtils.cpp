@@ -8,6 +8,7 @@
 #include "Util/StructType.h"
 #include "Verification/Utils.h"
 
+#include <algorithm>
 #include <llvm/ADT/DenseSet.h>
 #include <llvm/ADT/DynamicAPInt.h>
 #include <llvm/ADT/STLExtras.h>
@@ -24,9 +25,11 @@
 #include <llzk/Dialect/Cast/IR/Ops.h>
 #include <llzk/Dialect/Constrain/IR/Ops.h>
 #include <llzk/Dialect/Felt/IR/Ops.h>
+#include <llzk/Dialect/Felt/IR/Types.h>
 #include <llzk/Dialect/Function/IR/Ops.h>
 #include <llzk/Dialect/LLZK/IR/Ops.h>
 #include <llzk/Dialect/Polymorphic/IR/Ops.h>
+#include <llzk/Dialect/Shared/ConstantValue.h>
 #include <llzk/Dialect/Struct/IR/Ops.h>
 #include <llzk/Util/DynamicAPIntHelper.h>
 #include <llzk/Util/TypeHelper.h>
@@ -288,6 +291,25 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
     return expression;
   }
 
+  auto getConstShiftFactor = [this, op](Value val) -> DynamicAPInt {
+    // Interpret shift amounts as unsigned field representatives.
+    auto constant = llzk::getConstantValue(val);
+    if (failed(constant)) {
+      throw util::UnsupportedConstruct(val.getLoc(),
+                                       "non-constant shift amount");
+    }
+    DynamicAPInt amount = field.reduce(*constant);
+
+    if (isa<felt::ShlFeltOp>(op)) {
+      return llzk::modExp(DynamicAPInt(2), amount, field.prime());
+    }
+
+    // Right shifts require an exact divisor. Shifting by the field
+    // bit width already yields zero for every field representative.
+    using llzk::operator<<;
+    return DynamicAPInt(1) << std::min(amount, DynamicAPInt(field.bitWidth()));
+  };
+
   // Otherwise, switch on the type of the operation
   auto expression =
       llvm::TypeSwitch<Operation *, cvc5::Term>(op)
@@ -311,6 +333,20 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
 
                 return result;
               })
+          .Case<felt::ShlFeltOp>(
+              [this, getConstShiftFactor](felt::ShlFeltOp shlOp) {
+                auto factor = getInteger(getConstShiftFactor(shlOp.getRhs()));
+                auto lhs = getExpression(shlOp.getLhs());
+                return mgr.mkTerm(cvc5::Kind::MULT, {lhs, factor});
+              })
+          .Case<felt::ShrFeltOp>([this,
+                                  getConstShiftFactor](felt::ShrFeltOp shrOp) {
+            auto factor = getInteger(getConstShiftFactor(shrOp.getRhs()));
+            // Integer division requires the canonical field representative.
+            auto lhs =
+                _reduce_mod_impl(getExpression(shrOp.getLhs()), field.prime());
+            return mgr.mkTerm(cvc5::Kind::INTS_DIVISION, {lhs, factor});
+          })
           .Case<polymorphic::ConstReadOp>(
               [this](polymorphic::ConstReadOp constRead) {
                 return getConstant(constRead.getConstName());
