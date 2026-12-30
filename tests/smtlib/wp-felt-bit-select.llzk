@@ -1,0 +1,39 @@
+// REQUIRES: z3
+// RUN: lleq wp --field babybear --struct Select %s > %t.smt2
+// RUN: "$LLEQ_Z3" %t.smt2 > %t.out || true
+// RUN: FileCheck --input-file=%t.out %s
+// RUN: sed 's/felt.const 134217728/felt.const 67108864/' %s > %t.llzk
+// RUN: lleq wp --field babybear --struct Select %t.llzk 2>&1 | FileCheck %s --check-prefix=BAD-MASK
+
+// In BabyBear, 0 - 1 represents 15 * 2^27. Bits 27 and 1 are 1 and 0.
+module attributes {llzk.lang, llzk.main = !struct.type<@Select>} {
+  struct.def @Select {
+    struct.member @out : !felt.type {llzk.pub, signal}
+    function.def @product() -> !struct.type<@Select> attributes {function.allow_non_native_field_ops, function.allow_witness, function.allow_constraint} {
+      %self = struct.new : <@Select>
+      %zero = felt.const 0
+      %one = felt.const 1
+      %n = felt.const 27
+      %x = felt.sub %zero, %one : !felt.type, !felt.type
+      %high = felt.shr %x, %n : !felt.type, !felt.type
+      %low = felt.shr %x, %one : !felt.type, !felt.type
+      %a = felt.bit_and %high, %one : !felt.type, !felt.type
+      %b = felt.bit_and %one, %low : !felt.type, !felt.type
+      %diff = felt.sub %a, %b : !felt.type, !felt.type
+      %mask = felt.const 134217728
+      %two = felt.const 2
+      %maskedHigh = felt.bit_and %x, %mask : !felt.type, !felt.type
+      %maskedLow = felt.bit_and %two, %x : !felt.type, !felt.type
+      %c = felt.shr %maskedHigh, %n : !felt.type, !felt.type
+      %d = felt.shr %maskedLow, %one : !felt.type, !felt.type
+      %otherDiff = felt.sub %c, %d : !felt.type, !felt.type
+      %sum = felt.add %diff, %otherDiff : !felt.type, !felt.type
+      struct.writem %self[@out] = %sum : <@Select>, !felt.type
+      %out = struct.readm %self[@out] : <@Select>, !felt.type
+      constrain.eq %out, %two : !felt.type, !felt.type
+      function.return %self : !struct.type<@Select>
+    }
+  }
+}
+// CHECK: {{^}}unsat
+// BAD-MASK: Unsupported: op: felt.bit_and
