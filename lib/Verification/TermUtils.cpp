@@ -323,13 +323,15 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
     return DynamicAPInt(1) << std::min(amount, DynamicAPInt(field.bitWidth()));
   };
 
+  TermSet newAuxBounds;
+
   // Otherwise, switch on the type of the operation
   auto expression =
       llvm::TypeSwitch<Operation *, cvc5::Term>(op)
           .Case<felt::DivFeltOp>(
               // Make sure we perform division in the field, not truncating
               // integer division
-              [this](felt::DivFeltOp divOp) {
+              [this, &newAuxBounds](felt::DivFeltOp divOp) {
                 // Build a new constant for the division result and constrain it
                 auto result = getConstant(divOp.getResult());
                 // assert result * denominator == numerator if denominator is
@@ -340,7 +342,7 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
                     getExpression(divOp.getLhs()));
                 auto zeroBound = assertEqual(result, getInteger(0));
 
-                auxiliaryBounds.insert(mgr.mkTerm(
+                newAuxBounds.insert(mgr.mkTerm(
                     cvc5::Kind::ITE, {assertEqual(denominator, getInteger(0)),
                                       zeroBound, nonzeroBound}));
 
@@ -504,6 +506,7 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
   }
 
   expressions.insert({value, expression});
+  auxiliaryBounds.insert(newAuxBounds.begin(), newAuxBounds.end());
   return expression;
 }
 
