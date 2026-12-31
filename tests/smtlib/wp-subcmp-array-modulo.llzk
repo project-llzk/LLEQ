@@ -3,6 +3,14 @@
 // RUN: sed '/(get-model)/d' %t.eq.smt2 | "$LLEQ_Z3" -in | FileCheck %s --check-prefix=EQ
 // RUN: lleq wp --field bn128 --struct ArrayDifferent %s > %t.diff.smt2
 // RUN: "$LLEQ_Z3" %t.diff.smt2 | FileCheck %s --check-prefix=DIFF
+// RUN: lleq wp --field bn128 --struct Independent %s > %t.SAME.smt2
+// RUN: sed '/(get-model)/d' %t.SAME.smt2 | "$LLEQ_Z3" -in | FileCheck %s --check-prefix=SAME
+// RUN: lleq wp --field bn128 --struct IndependentDifferent %s > %t.DISTINCT.smt2
+// RUN: sed '/(get-model)/d' %t.DISTINCT.smt2 | "$LLEQ_Z3" -in | FileCheck %s --check-prefix=DISTINCT
+// RUN: lleq wp --field bn128 --struct Partial %s > %t.PARTIAL.smt2
+// RUN: sed '/(get-model)/d' %t.PARTIAL.smt2 | "$LLEQ_Z3" -in | FileCheck %s --check-prefix=PARTIAL
+// RUN: lleq wp --field bn128 --struct Repeated %s > %t.REPEATED.smt2
+// RUN: sed '/(get-model)/d' %t.REPEATED.smt2 | "$LLEQ_Z3" -in | FileCheck %s --check-prefix=REPEATED
 
 module attributes {llzk.lang} {
   struct.def @Child {
@@ -63,4 +71,113 @@ module attributes {llzk.lang} {
     }
   }
   // DIFF: {{^sat$}}
+
+  struct.def @PairChild {
+    struct.member @out : !felt.type {llzk.pub, signal}
+    function.def @compute(%a: !array.type<2 x !felt.type>) -> !struct.type<@PairChild> {
+      %self = struct.new : <@PairChild>
+      %i = arith.constant 1 : index
+      %v = array.read %a[%i] : <2 x !felt.type>, !felt.type
+      struct.writem %self[@out] = %v : <@PairChild>, !felt.type
+      function.return %self : !struct.type<@PairChild>
+    }
+    function.def @constrain(%self: !struct.type<@PairChild>, %a: !array.type<2 x !felt.type>) {
+      %i = arith.constant 1 : index
+      %v = array.read %a[%i] : <2 x !felt.type>, !felt.type
+      %out = struct.readm %self[@out] : <@PairChild>, !felt.type
+      constrain.eq %out, %v : !felt.type
+      function.return
+    }
+  }
+
+  // Separate allocations contain the same pair, written in opposite orders.
+  struct.def @Independent {
+    struct.member @child : !struct.type<@PairChild>
+    function.def @product(%x: !felt.type) -> !struct.type<@Independent> attributes {function.allow_constraint, function.allow_witness} {
+      %self = struct.new : <@Independent> {product_source = "compute"}
+      %i = arith.constant 0 : index
+      %j = arith.constant 1 : index
+      %zero = felt.const 0
+      %a = array.new : <2 x !felt.type> {product_source = "compute"}
+      array.write %a[%i] = %x : <2 x !felt.type>, !felt.type {product_source = "compute"}
+      array.write %a[%j] = %zero : <2 x !felt.type>, !felt.type {product_source = "compute"}
+      %w = function.call @PairChild::@compute(%a) : (!array.type<2 x !felt.type>) -> !struct.type<@PairChild> {product_source = "compute"}
+      struct.writem %self[@child] = %w : <@Independent>, !struct.type<@PairChild> {product_source = "compute"}
+
+      %b = array.new : <2 x !felt.type> {product_source = "constrain"}
+      array.write %b[%j] = %zero : <2 x !felt.type>, !felt.type {product_source = "constrain"}
+      array.write %b[%i] = %x : <2 x !felt.type>, !felt.type {product_source = "constrain"}
+      %c = struct.readm %self[@child] : <@Independent>, !struct.type<@PairChild> {product_source = "constrain"}
+      function.call @PairChild::@constrain(%c, %b) : (!struct.type<@PairChild>, !array.type<2 x !felt.type>) -> () {product_source = "constrain"}
+      function.return %self : !struct.type<@Independent>
+    }
+  }
+  // SAME: {{^unsat$}}
+
+  // The second element differs across fully initialized allocations.
+  struct.def @IndependentDifferent {
+    struct.member @child : !struct.type<@PairChild>
+    function.def @product(%x: !felt.type) -> !struct.type<@IndependentDifferent> attributes {function.allow_constraint, function.allow_witness} {
+      %self = struct.new : <@IndependentDifferent> {product_source = "compute"}
+      %i = arith.constant 0 : index
+      %j = arith.constant 1 : index
+      %zero = felt.const 0
+      %a = array.new : <2 x !felt.type> {product_source = "compute"}
+      array.write %a[%i] = %x : <2 x !felt.type>, !felt.type {product_source = "compute"}
+      array.write %a[%j] = %zero : <2 x !felt.type>, !felt.type {product_source = "compute"}
+      %w = function.call @PairChild::@compute(%a) : (!array.type<2 x !felt.type>) -> !struct.type<@PairChild> {product_source = "compute"}
+      struct.writem %self[@child] = %w : <@IndependentDifferent>, !struct.type<@PairChild> {product_source = "compute"}
+
+      %b = array.new : <2 x !felt.type> {product_source = "constrain"}
+      array.write %b[%j] = %x : <2 x !felt.type>, !felt.type {product_source = "constrain"}
+      array.write %b[%i] = %x : <2 x !felt.type>, !felt.type {product_source = "constrain"}
+      %c = struct.readm %self[@child] : <@IndependentDifferent>, !struct.type<@PairChild> {product_source = "constrain"}
+      function.call @PairChild::@constrain(%c, %b) : (!struct.type<@PairChild>, !array.type<2 x !felt.type>) -> () {product_source = "constrain"}
+      function.return %self : !struct.type<@IndependentDifferent>
+    }
+  }
+  // DISTINCT: {{^sat$}}
+
+  // The child may observe any value at index one before the final write.
+  struct.def @Partial {
+    struct.member @child : !struct.type<@PairChild>
+    function.def @product(%x: !felt.type) -> !struct.type<@Partial> attributes {function.allow_constraint, function.allow_witness} {
+      %self = struct.new : <@Partial> {product_source = "compute"}
+      %i = arith.constant 0 : index
+      %j = arith.constant 1 : index
+      %zero = felt.const 0
+      %a = array.new : <2 x !felt.type> {product_source = "compute"}
+      array.write %a[%i] = %x : <2 x !felt.type>, !felt.type {product_source = "compute"}
+      %w = function.call @PairChild::@compute(%a) : (!array.type<2 x !felt.type>) -> !struct.type<@PairChild> {product_source = "compute"}
+      struct.writem %self[@child] = %w : <@Partial>, !struct.type<@PairChild> {product_source = "compute"}
+
+      array.write %a[%j] = %zero : <2 x !felt.type>, !felt.type {product_source = "constrain"}
+      %c = struct.readm %self[@child] : <@Partial>, !struct.type<@PairChild> {product_source = "constrain"}
+      function.call @PairChild::@constrain(%c, %a) : (!struct.type<@PairChild>, !array.type<2 x !felt.type>) -> () {product_source = "constrain"}
+      function.return %self : !struct.type<@Partial>
+    }
+  }
+  // PARTIAL: {{^sat$}}
+
+  // Writing index zero twice still leaves index one unconstrained.
+  struct.def @Repeated {
+    struct.member @child : !struct.type<@PairChild>
+    function.def @product(%x: !felt.type) -> !struct.type<@Repeated> attributes {function.allow_constraint, function.allow_witness} {
+      %self = struct.new : <@Repeated> {product_source = "compute"}
+      %i = arith.constant 0 : index
+      %j = arith.constant 1 : index
+      %zero = felt.const 0
+      %a = array.new : <2 x !felt.type> {product_source = "compute"}
+      array.write %a[%i] = %x : <2 x !felt.type>, !felt.type {product_source = "compute"}
+      array.write %a[%i] = %x : <2 x !felt.type>, !felt.type {product_source = "compute"}
+      %w = function.call @PairChild::@compute(%a) : (!array.type<2 x !felt.type>) -> !struct.type<@PairChild> {product_source = "compute"}
+      struct.writem %self[@child] = %w : <@Repeated>, !struct.type<@PairChild> {product_source = "compute"}
+
+      array.write %a[%j] = %zero : <2 x !felt.type>, !felt.type {product_source = "constrain"}
+      %c = struct.readm %self[@child] : <@Repeated>, !struct.type<@PairChild> {product_source = "constrain"}
+      function.call @PairChild::@constrain(%c, %a) : (!struct.type<@PairChild>, !array.type<2 x !felt.type>) -> () {product_source = "constrain"}
+      function.return %self : !struct.type<@Repeated>
+    }
+  }
+  // REPEATED: {{^sat$}}
 }

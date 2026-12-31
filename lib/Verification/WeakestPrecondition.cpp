@@ -11,6 +11,7 @@
 #include "Verification/TermUtils.h"
 #include "Verification/WeakestPrecondition.h"
 
+#include <llvm/ADT/DenseSet.h>
 #include <llvm/ADT/STLExtras.h>
 #include <llvm/ADT/SmallVectorExtras.h>
 #include <llvm/ADT/StringMap.h>
@@ -427,6 +428,52 @@ static inline bool valueIsMemberWrite(Value val,
   return false;
 }
 
+// Find the first store if every element is overwritten before a read or
+// escape. Inspect only SSA users instead of scanning the block per allocation.
+static WriteArrayOp findZeroBaseStore(array::CreateArrayOp create) {
+  auto arr = create.getResult();
+  auto type = mlir::cast<array::ArrayType>(arr.getType());
+  if (type.getRank() != 1 || !type.hasStaticShape() ||
+      !isa<felt::FeltType>(type.getElementType())) {
+    return {};
+  }
+
+  Operation *firstRead = nullptr;
+  WriteArrayOp firstWrite;
+  for (auto *user : arr.getUsers()) {
+    // Only reason about straight-line initialization in the defining block.
+    if (user->getBlock() != create->getBlock()) {
+      return {};
+    }
+    if (auto write = dyn_cast<WriteArrayOp>(user)) {
+      if (!firstWrite || user->isBeforeInBlock(firstWrite)) {
+        firstWrite = write;
+      }
+    } else if (!firstRead || user->isBeforeInBlock(firstRead)) {
+      firstRead = user;
+    }
+  }
+
+  // Count distinct, statically known indices. Repeated or dynamic writes
+  // cannot establish coverage of an otherwise unwritten element.
+  auto size = type.getShape().front();
+  llvm::SmallDenseSet<int64_t> written;
+  for (auto *user : arr.getUsers()) {
+    auto write = dyn_cast<WriteArrayOp>(user);
+    if (!write || (firstRead && !user->isBeforeInBlock(firstRead))) {
+      continue;
+    }
+    auto index =
+        write.getIndices().front().getDefiningOp<arith::ConstantIndexOp>();
+    if (!index || index.value() < 0 || index.value() >= size) {
+      return {};
+    }
+    written.insert(index.value());
+  }
+  return written.size() == static_cast<size_t>(size) ? firstWrite
+                                                     : WriteArrayOp{};
+}
+
 static inline bool isBool(Value val) {
   if (val.getType().isSignlessInteger(1)) {
     return true;
@@ -487,8 +534,20 @@ void WeakestPreconditionAnalysis::calculateWP(Operation *op,
         if (isa<felt::FeltType>(value.getType())) {
           element = builder.reduceMod(element, field.prime());
         }
+        // Change only the first store's base. This preserves subsequent
+        // stores and avoids another substitution through the entire WP.
+        auto base = builder.getExpression(arr);
+        if (auto create = arr.getDefiningOp<array::CreateArrayOp>()) {
+          auto [it, inserted] = zeroBaseStores.try_emplace(arr);
+          if (inserted) {
+            it->second = findZeroBaseStore(create);
+          }
+          if (it->second == writeOp) {
+            base = mgr.mkConstArray(base.getSort(), builder.getInteger(0));
+          }
+        }
         postcondition.substitute(builder.getConstant(arr),
-                                 builder.arrayWrite(arr, indices, element));
+                                 builder.arrayWrite(base, indices, element));
         return llvm::Error::success();
       })
       .Case<constrain::EmitEqualityOp>([this,

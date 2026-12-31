@@ -50,6 +50,10 @@ class WeakestPreconditionAnalysis {
 
   mlir::DenseMap<mlir::Value, cvc5::Term> valueExpressions;
 
+  // Cache the first store that can safely use a zero backing array, or a
+  // null op if initialization could not be proved for this allocation.
+  mlir::DenseMap<mlir::Value, llzk::array::WriteArrayOp> zeroBaseStores;
+
   void initSubcomponents() {
     auto module = llzk::getRootModule(structDef);
     llzk::ensure(llvm::succeeded(module), "failed to resolve root module");
