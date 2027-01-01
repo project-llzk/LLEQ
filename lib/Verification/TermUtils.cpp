@@ -250,6 +250,21 @@ template <> auto eqPred<arith::CmpIPredicate> = arith::CmpIPredicate::eq;
 
 template <> auto neqPred<arith::CmpIPredicate> = arith::CmpIPredicate::ne;
 
+// Match a constant mask on either side of the commutative bitwise AND.
+static Value matchMaskedValue(felt::AndFeltOp op, const DynamicAPInt &mask) {
+  auto matches = [&](Value operand) {
+    auto constant = operand.getDefiningOp<felt::FeltConstantOp>();
+    return constant && constant.getValue().getReducedValueOrRaw() == mask;
+  };
+  if (matches(op.getRhs())) {
+    return op.getLhs();
+  }
+  if (matches(op.getLhs())) {
+    return op.getRhs();
+  }
+  return {};
+}
+
 cvc5::Term TermBuilder::getExpression(mlir::Value value) {
   // If we've already cached a value, just look it up
   if (auto it = expressions.find(value); it != expressions.end()) {
@@ -308,13 +323,15 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
     return DynamicAPInt(1) << std::min(amount, DynamicAPInt(field.bitWidth()));
   };
 
+  TermSet newAuxBounds;
+
   // Otherwise, switch on the type of the operation
   auto expression =
       llvm::TypeSwitch<Operation *, cvc5::Term>(op)
           .Case<felt::DivFeltOp>(
               // Make sure we perform division in the field, not truncating
               // integer division
-              [this](felt::DivFeltOp divOp) {
+              [this, &newAuxBounds](felt::DivFeltOp divOp) {
                 // Build a new constant for the division result and constrain it
                 auto result = getConstant(divOp.getResult());
                 // assert result * denominator == numerator if denominator is
@@ -325,7 +342,7 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
                     getExpression(divOp.getLhs()));
                 auto zeroBound = assertEqual(result, getInteger(0));
 
-                auxiliaryBounds.insert(mgr.mkTerm(
+                newAuxBounds.insert(mgr.mkTerm(
                     cvc5::Kind::ITE, {assertEqual(denominator, getInteger(0)),
                                       zeroBound, nonzeroBound}));
 
@@ -337,13 +354,36 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
                 auto lhs = getExpression(shlOp.getLhs());
                 return mgr.mkTerm(cvc5::Kind::MULT, {lhs, factor});
               })
-          .Case<felt::ShrFeltOp>([this,
-                                  getConstShiftFactor](felt::ShrFeltOp shrOp) {
-            auto factor = getInteger(getConstShiftFactor(shrOp.getRhs()));
-            // Integer division requires the canonical field representative.
-            auto lhs =
-                _reduce_mod_impl(getExpression(shrOp.getLhs()), field.prime());
-            return mgr.mkTerm(cvc5::Kind::INTS_DIVISION, {lhs, factor});
+          .Case<felt::ShrFeltOp>(
+              [this, getConstShiftFactor](felt::ShrFeltOp shrOp) {
+                auto factor = getConstShiftFactor(shrOp.getRhs());
+                // Fuse (x & 2^n) >> n before translating the inner AND.
+                Value input = shrOp.getLhs();
+                Value maskedInput;
+                if (auto mask = input.getDefiningOp<felt::AndFeltOp>()) {
+                  if (factor < field.prime()) {
+                    maskedInput = matchMaskedValue(mask, factor);
+                  }
+                }
+                // Integer division requires the canonical field representative.
+                auto lhs = _reduce_mod_impl(
+                    getExpression(maskedInput ? maskedInput : input),
+                    field.prime());
+                auto shifted = mgr.mkTerm(cvc5::Kind::INTS_DIVISION,
+                                          {lhs, getInteger(factor)});
+                return maskedInput ? mgr.mkTerm(cvc5::Kind::INTS_MODULUS,
+                                                {shifted, getInteger(2)})
+                                   : shifted;
+              })
+          .Case<felt::AndFeltOp>([this](felt::AndFeltOp andOp) {
+            // (x >> n) & 1 only needs the low bit of the existing shift.
+            auto shifted = matchMaskedValue(andOp, llzk::toDynamicAPInt(1));
+            if (!shifted || !shifted.getDefiningOp<felt::ShrFeltOp>()) {
+              throw util::UnsupportedConstruct(andOp.getLoc(),
+                                               "op: felt.bit_and");
+            }
+            return mgr.mkTerm(cvc5::Kind::INTS_MODULUS,
+                              {getExpression(shifted), getInteger(2)});
           })
           .Case<polymorphic::ConstReadOp>(
               [this](polymorphic::ConstReadOp constRead) {
@@ -466,6 +506,7 @@ cvc5::Term TermBuilder::getExpression(mlir::Value value) {
   }
 
   expressions.insert({value, expression});
+  auxiliaryBounds.insert(newAuxBounds.begin(), newAuxBounds.end());
   return expression;
 }
 
